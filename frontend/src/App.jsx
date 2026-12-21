@@ -11,7 +11,17 @@ import Transactions from "./pages/Transactions.jsx";
 import Profile from "./pages/Profile.jsx";
 import PrivacyPolicy from "./pages/PrivacyPolicy.jsx";
 import TermsOfService from "./pages/TermsOfService.jsx";
+import SecurityPage from "./pages/SecurityPage.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
+
+// Phase 1 additional customer pages
+import BillsPage from "./pages/BillsPage.jsx";
+import AutoPayPage from "./pages/AutoPayPage.jsx";
+import SavingsRewardsPage from "./pages/SavingsRewardsPage.jsx";
+import MerchantPage from "./pages/MerchantPage.jsx";
+import AdminPage from "./pages/AdminPage.jsx";
+import PayWithPalm from "./pages/PayWithPalm.jsx";
+import ReceiveMoney from "./pages/ReceiveMoney.jsx";
 
 // Phase 2 Merchant POS Pages
 import POSHome from "./pages/POSHome.jsx";
@@ -84,6 +94,72 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <Profile />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* PHASE 1: ADDITIONAL CUSTOMER PAGES */}
+            <Route
+              path="/security"
+              element={
+                <ProtectedRoute>
+                  <SecurityPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/bills"
+              element={
+                <ProtectedRoute>
+                  <BillsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/autopay"
+              element={
+                <ProtectedRoute>
+                  <AutoPayPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/savings-rewards"
+              element={
+                <ProtectedRoute>
+                  <SavingsRewardsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/merchant"
+              element={
+                <ProtectedRoute>
+                  <MerchantPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute>
+                  <AdminPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/pay-with-palm"
+              element={
+                <ProtectedRoute>
+                  <PayWithPalm />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/receive-money"
+              element={
+                <ProtectedRoute>
+                  <ReceiveMoney />
                 </ProtectedRoute>
               }
             />

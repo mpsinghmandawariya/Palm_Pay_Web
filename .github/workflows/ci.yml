@@ -23,9 +23,18 @@ jobs:
         working-directory: ./backend
         run: npm ci
 
-      - name: Run Backend Syntax Check
+      - name: Lint All Backend JS Files (syntax check every file)
         working-directory: ./backend
-        run: node -c server.js config/*.js models/*.js controllers/*.js middleware/*.js routes/*.js services/*.js utils/*.js
+        run: |
+          for f in server.js config/*.js models/*.js controllers/*.js middleware/*.js routes/*.js services/*.js utils/*.js tests/*.js; do
+            node -c "$f" || exit 1
+          done
+
+      - name: Run Backend Tests
+        working-directory: ./backend
+        run: npm test
+        env:
+          MONGO_URI: mongodb://127.0.0.1:27017/palm_pay_test
 
   frontend-build:
     name: Frontend Build Check
@@ -64,3 +73,12 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+
+      - name: Lint All Python Files
+        working-directory: ./palm_ml
+        run: |
+          python -m py_compile app.py config.py embedding.py palm_utils.py calibrate_thresholds.py train_embedding_model.py
+
+      - name: Run ML Tests
+        working-directory: ./palm_ml
+        run: python -m pytest tests/test_biometrics.py -v

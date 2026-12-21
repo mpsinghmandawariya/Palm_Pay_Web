@@ -36,9 +36,10 @@ export default function Header({
     if (showMlHealth) {
       const checkHealth = async () => {
         try {
-          const res = await fetch("http://127.0.0.1:8000/health", { method: "GET" });
+          const res = await fetch("/api/health", { method: "GET" });
           if (res.ok) {
-            setMlHealth({ online: true, checking: false });
+            const data = await res.json();
+            setMlHealth({ online: data.mlService === "ok", checking: false });
           } else {
             setMlHealth({ online: false, checking: false });
           }

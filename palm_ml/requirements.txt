@@ -3,5 +3,5 @@ uvicorn[standard]==0.34.0
 numpy==1.26.4
 opencv-python==4.10.0.84
 mediapipe==0.10.21
-tensorflow==2.18.0
+tensorflow==2.16.1
 python-multipart==0.0.20

@@ -1,4 +1,5 @@
 const bcrypt = require("bcryptjs");
+const mongoose = require("mongoose");
 const User = require("../models/User");
 const PalmProfile = require("../models/PalmProfile");
 const Transaction = require("../models/Transaction");
@@ -110,29 +111,49 @@ const pay = asyncHandler(async (req, res) => {
     throw new AppError("Biometric verification failed. Please enter your 4-digit PIN.", 401, "PIN_CHALLENGE");
   }
 
-  // 6. Check for Recipient by Mobile Number (P2P Transfer)
-  const cleanPhone = (recipientPhone || recipientName || "").replace(/\D/g, "");
+  // 6. Validate recipient before moving any money
+  const cleanPhone = (recipientPhone || "").replace(/\D/g, "");
   let recipientUser = null;
   if (cleanPhone.length === 10) {
+    if (cleanPhone === user.phone) {
+      throw new AppError("You cannot send money to your own number", 400, "SELF_PAYMENT");
+    }
     recipientUser = await User.findOne({ phone: cleanPhone });
+    if (!recipientUser) {
+      throw new AppError("No registered user found with this mobile number", 404, "RECIPIENT_NOT_FOUND");
+    }
   }
 
-  // 7. Atomic Balance Check and Deduction (Zero Race Window)
-  const newBalance = await walletService.debit(req.userId, numAmount);
+  // 7. Atomic debit + credit inside a MongoDB session so money cannot be lost midway
+  const session = await mongoose.startSession();
+  let newBalance;
+  try {
+    session.startTransaction();
+    newBalance = await walletService.debit(req.userId, numAmount, { session });
 
-  // 8. If recipient is an enrolled user, credit their balance atomically
-  let txType = "PALM_PAYMENT";
+    if (recipientUser) {
+      await walletService.credit(recipientUser._id, numAmount, { session });
+    }
+
+    await session.commitTransaction();
+  } catch (err) {
+    await session.abortTransaction();
+    throw err;
+  } finally {
+    session.endSession();
+  }
+
+  // 8. Record transactions
+  let txType = recipientUser ? "TRANSFER" : "PALM_PAYMENT";
   let targetName = (recipientName || "Recipient").trim();
 
   if (recipientUser) {
-    txType = "TRANSFER";
     targetName = `${recipientUser.name} (${recipientUser.phone})`;
-    await walletService.credit(recipientUser._id, numAmount);
 
     // Record incoming credit transaction for recipient
     await Transaction.create({
-      payerId: recipientUser._id,
-      recipientUserId: req.userId,
+      payerId: user._id, // sender is the payer
+      recipientUserId: recipientUser._id,
       recipientName: `Received from ${user.name} (${user.phone})`,
       recipientPhone: user.phone,
       amount: numAmount,

@@ -105,8 +105,8 @@ export default function PayScan() {
 
       if (response.data?.success) {
         const payment = response.data.payment;
-        setMatchScore(payment.matchScore || 96.4);
-        setStatusMessage(`${payment.matchScore || 96.4}% Match`);
+        setMatchScore(payment.matchScore ?? null);
+        setStatusMessage(`${payment.matchScore ?? 0}% Match`);
         setPaymentResult(payment);
 
         await new Promise((r) => setTimeout(r, 500));
@@ -117,8 +117,8 @@ export default function PayScan() {
       }
     } catch (err) {
       console.error("Payment error:", err);
-      const isPinChallenge = err.response?.data?.action === "PIN_CHALLENGE" || err.response?.status === 401;
-      const returnedScore = err.response?.data?.matchScore || 42;
+      const isPinChallenge = err.response?.data?.code === "PIN_CHALLENGE" || err.response?.status === 401;
+      const returnedScore = err.response?.data?.matchScore || 0;
       const errMsg = err.response?.data?.message || "Biometric verification failed";
 
       setMatchScore(returnedScore);
@@ -193,7 +193,7 @@ export default function PayScan() {
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
               <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Authentication</span>
               <strong style={{ fontSize: "12px", color: "var(--color-success)" }}>
-                {paymentResult?.authMethod === "PIN" ? "4-Digit PIN ✓" : `Palm Biometrics (${matchScore || 96}% Match) ✓`}
+                {paymentResult?.authMethod === "PIN" ? "4-Digit PIN ✓" : `Palm Biometrics (${matchScore ?? 0}% Match) ✓`}
               </strong>
             </div>
 

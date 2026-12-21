@@ -31,11 +31,14 @@ const transactionRoutes = require("./routes/transactionRoutes");
 const profileRoutes = require("./routes/profileRoutes");
 const posRoutes = require("./routes/posRoutes");
 const healthRoutes = require("./routes/healthRoutes");
+const adminRoutes = require("./routes/adminRoutes");
+const aiAssistantRoutes = require("./routes/aiAssistantRoutes");
+const merchantRoutes = require("./routes/merchantRoutes");
+const billsRoutes = require("./routes/billsRoutes");
+const autoPayRoutes = require("./routes/autoPayRoutes");
+const savingsRewardsRoutes = require("./routes/savingsRewardsRoutes");
 
 const app = express();
-
-// Connect Database
-connectDB();
 
 // Production Security Headers (Helmet.js)
 app.use(
@@ -46,7 +49,10 @@ app.use(
 );
 
 // Global Middleware
-app.use(cors({ origin: "*" }));
+const corsOrigin = process.env.CORS_ORIGINS
+  ? process.env.CORS_ORIGINS.split(",").map((o) => o.trim())
+  : ["http://localhost:5173", "http://127.0.0.1:5173"];
+app.use(cors({ origin: corsOrigin, credentials: false }));
 app.use(express.json({ limit: "5mb" })); // Capped request body size (Section 5, Item 22)
 app.use(express.urlencoded({ extended: true, limit: "5mb" }));
 
@@ -73,6 +79,12 @@ app.use("/api/transactions", transactionRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/pos", posRoutes);
 app.use("/api/health", healthRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/ai/assistant", aiAssistantRoutes);
+app.use("/api/merchant", merchantRoutes);
+app.use("/api/bills", billsRoutes);
+app.use("/api/auto-pay", autoPayRoutes);
+app.use("/api/savings-rewards", savingsRewardsRoutes);
 
 // Root Health Check Route
 app.get("/", (req, res) => {
@@ -92,7 +104,17 @@ app.use((req, res, next) => {
 // Centralized Error Handling Middleware (Registered LAST)
 app.use(errorHandler);
 
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  logger.info(`Palm Pay Backend Server running in ${process.env.NODE_ENV || "development"} mode on port ${PORT}`);
-});
+async function startServer() {
+  try {
+    await connectDB();
+    const PORT = process.env.PORT || 5000;
+    app.listen(PORT, () => {
+      logger.info(`Palm Pay Backend Server running in ${process.env.NODE_ENV || "development"} mode on port ${PORT}`);
+    });
+  } catch (error) {
+    logger.error("Failed to start server:", error);
+    process.exit(1);
+  }
+}
+
+startServer();

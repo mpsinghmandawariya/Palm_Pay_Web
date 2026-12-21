@@ -18,7 +18,7 @@ export default function Register() {
     mobile: "",
     password: "",
     confirmPassword: "",
-    pin: "1234",
+    pin: "",
   });
   const [loading, setLoading] = useState(false);
 
@@ -37,6 +37,11 @@ export default function Register() {
     const cleanPhone = (form.mobile || "").replace(/\D/g, "");
     if (cleanPhone.length !== 10) {
       toast.error("Please enter a valid 10-digit mobile number");
+      return;
+    }
+
+    if (!/^\d{4}$/.test(form.pin)) {
+      toast.error("Please set a 4-digit numeric PIN");
       return;
     }
 
@@ -173,6 +178,27 @@ export default function Register() {
               />
             </div>
           </div>
+        </div>
+
+        <div>
+          <label className="input-label">4-Digit Payment PIN</label>
+          <div className="input-with-icon">
+            <Lock size={15} className="input-leading-icon" />
+            <input
+              name="pin"
+              type="password"
+              maxLength="4"
+              placeholder="1234"
+              value={form.pin}
+              onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, "") })}
+              className="form-input"
+              style={{ paddingLeft: "34px", letterSpacing: "8px" }}
+              required
+            />
+          </div>
+          <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
+            You will need this PIN as a fallback for palm payments.
+          </p>
         </div>
 
         <button

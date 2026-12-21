@@ -191,7 +191,7 @@ export default function Profile() {
                   width: "28px",
                   height: "28px",
                   borderRadius: "50%",
-                  background: "var(--color-brand)",
+                  background: "var(--color-primary)",
                   color: "#ffffff",
                   boxShadow: "0 2px 8px rgba(0, 0, 0, 0.2)",
                   padding: 0,

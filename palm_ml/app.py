@@ -24,9 +24,13 @@ START_TIME = time.time()
 print("Initializing Biometric ML Pipeline (MediaPipe + Discriminative Palmprint Descriptors)...")
 HANDS_DETECTOR = create_hands(static_image_mode=True, max_num_hands=2)
 
-# Warm up feature extractor
-dummy_img = np.zeros((IMAGE_SIZE, IMAGE_SIZE, 3), dtype=np.uint8)
-_ = get_embedding(dummy_img)
+# Warm up feature extractor with a non-degenerate synthetic image
+# (an all-black image yields a zero-norm embedding and raises an error)
+dummy_img = np.full((IMAGE_SIZE, IMAGE_SIZE, 3), 128, dtype=np.uint8)
+try:
+  _ = get_embedding(dummy_img)
+except Exception as e:
+  print(f"[WARN] Embedding warm-up skipped ({e}); service will still start.")
 print("ML Models loaded and ready.")
 
 app = FastAPI(

@@ -1,6 +1,7 @@
 const User = require("../models/User");
 const AppError = require("../utils/AppError");
 const asyncHandler = require("../utils/asyncHandler");
+const AuditLog = require("../models/AuditLog");
 
 const getProfile = asyncHandler(async (req, res) => {
   const user = await User.findById(req.userId);
@@ -73,7 +74,43 @@ const updateProfile = asyncHandler(async (req, res) => {
   });
 });
 
+const getActivity = asyncHandler(async (req, res) => {
+  const logs = await AuditLog.find({ userId: req.userId })
+    .sort({ createdAt: -1 })
+    .limit(50)
+    .lean();
+
+  res.status(200).json({
+    success: true,
+    logs: logs.map((log) => ({
+      id: log._id,
+      action: log.action,
+      details: log.details,
+      createdAt: log.createdAt,
+    })),
+  });
+});
+
+const getSessions = asyncHandler(async (req, res) => {
+  // Return the current authenticated session as the active device session.
+  // In production this would be backed by a real session/token store.
+  res.status(200).json({
+    success: true,
+    sessions: [
+      {
+        id: req.requestId || "current",
+        device: "Current Device",
+        location: "Unknown",
+        lastActive: new Date().toISOString(),
+        isCurrent: true,
+      },
+    ],
+  });
+});
+
 module.exports = {
   getProfile,
   updateProfile,
+  getActivity,
+  getSessions,
 };

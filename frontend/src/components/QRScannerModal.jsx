@@ -187,7 +187,7 @@ export default function QRScannerModal({ isOpen, onClose, onScanSuccess }) {
                 style={{
                   position: "absolute",
                   inset: "20px",
-                  border: "2px solid var(--color-brand)",
+                  border: "2px solid var(--color-primary)",
                   borderRadius: "12px",
                   pointerEvents: "none",
                   boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.45)",

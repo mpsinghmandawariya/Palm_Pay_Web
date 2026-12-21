@@ -22,6 +22,16 @@ const registerPalm = asyncHandler(async (req, res) => {
   const { image } = req.body;
   const requestId = req.requestId;
 
+  // Enforce explicit biometric consent (GDPR Art. 9 / BIPA) before enrollment
+  const userForConsent = await User.findById(req.userId).select("consentGivenAt");
+  if (!userForConsent || !userForConsent.consentGivenAt) {
+    throw new AppError(
+      "Biometric consent is required before palm registration. Please provide consent first.",
+      403,
+      "CONSENT_REQUIRED"
+    );
+  }
+
   // Step 1: Call ML Service (Zero raw image persistence - processed strictly in memory)
   let mlResult;
   try {

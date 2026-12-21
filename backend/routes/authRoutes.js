@@ -20,7 +20,7 @@ router.post(
     body("email").trim().isEmail().normalizeEmail().withMessage("Valid email address is required"),
     body("phone").trim().matches(/^[0-9]{10}$/).withMessage("Phone must be a valid 10-digit mobile number"),
     body("password").isLength({ min: 6 }).withMessage("Password must be at least 6 characters long"),
-    body("pin").optional().isLength({ min: 4, max: 4 }).isNumeric().withMessage("PIN must be exactly 4 digits"),
+    body("pin").isLength({ min: 4, max: 4 }).isNumeric().withMessage("PIN must be exactly 4 digits"),
     validateRequest,
   ],
   register

@@ -8,7 +8,7 @@ describe("walletService Atomic Debit/Credit Tests", () => {
   let testUser;
 
   beforeAll(async () => {
-    const mongoUri = process.env.MONGO_URI || "mongodb://127.0.0.1:27017/palm_pay";
+    const mongoUri = process.env.MONGO_URI || "mongodb://127.0.0.1:27017/palm_pay_test";
     await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 5000 });
   });
 

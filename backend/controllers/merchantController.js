@@ -4,19 +4,23 @@ const User = require("../models/User");
 
 const getMerchantDetails = async (req, res) => {
   try {
-    let merchant = await Merchant.findOne({ userId: req.userId }).lean();
+    // Merchant model uses ownerUserId (not userId)
+    let merchant = await Merchant.findOne({ ownerUserId: req.userId }).lean();
     if (!merchant) {
       const user = await User.findById(req.userId);
+      if (!user) {
+        return res.status(404).json({ success: false, message: "User account not found" });
+      }
       merchant = await Merchant.create({
-        userId: req.userId,
+        ownerUserId: req.userId,
         businessName: `${user.name}'s Store`,
         category: "Retail & Commerce",
         merchantQrCode: `PALM-QR-${req.userId}`,
-        totalSalesVolume: 12450,
+        totalSalesVolume: 0,
       });
     }
 
-    const sales = await Transaction.find({ recipientName: merchant.businessName }).lean();
+    const sales = await Transaction.find({ merchantId: merchant._id }).lean();
 
     res.json({
       success: true,

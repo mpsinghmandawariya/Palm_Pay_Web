@@ -2,6 +2,8 @@ const Biller = require("../models/Biller");
 const User = require("../models/User");
 const Transaction = require("../models/Transaction");
 const AuditLog = require("../models/AuditLog");
+const walletService = require("../services/walletService");
+const AppError = require("../utils/AppError");
 
 const getBillers = async (req, res) => {
   try {
@@ -29,7 +31,7 @@ const getBillers = async (req, res) => {
 
 const payBill = async (req, res) => {
   try {
-    const { billerId, consumerNumber, amount, category } = req.body;
+    const { billerId, consumerNumber, amount } = req.body;
     const billAmount = Number(amount);
 
     if (!billAmount || billAmount <= 0) {
@@ -41,43 +43,38 @@ const payBill = async (req, res) => {
       return res.status(404).json({ success: false, message: "User account not found" });
     }
 
-    if (user.walletBalance < billAmount) {
-      return res.status(400).json({
-        success: false,
-        message: `Insufficient wallet balance (Available: ₹${user.walletBalance.toLocaleString("en-IN")})`,
-      });
-    }
-
-    user.walletBalance -= billAmount;
-    await user.save();
+    // Atomic debit (race-condition safe). Rejects if balance insufficient.
+    const remainingBalance = await walletService.debit(user._id, billAmount);
 
     const transaction = await Transaction.create({
-      userId: user._id,
-      amount: billAmount,
-      type: "BILL_PAYMENT",
+      payerId: user._id,
       recipientName: billerId || "Utility Biller",
-      recipientPhone: consumerNumber || "Consumer A/C",
-      category: category || "Bills & Utilities",
-      status: "COMPLETED",
-      transactionId: "PALM-BILL-" + Date.now() + "-" + Math.floor(1000 + Math.random() * 9000),
+      recipientPhone: consumerNumber || null,
+      amount: billAmount,
+      type: "PALM_PAYMENT",
+      status: "SUCCESS",
+      authMethod: null,
     });
 
     await AuditLog.create({
       userId: user._id,
       action: "BILL_PAYMENT_SUCCESS",
-      details: `Paid ₹${billAmount} for ${category || "Utility Bill"} (${billerId})`,
+      details: `Paid ₹${billAmount} to ${billerId || "Utility Biller"} (${consumerNumber || "N/A"})`,
     });
 
     res.json({
       success: true,
-      message: `Successfully paid ₹${billAmount.toLocaleString("en-IN")} for ${category || "Utility Bill"}`,
-      walletBalance: user.walletBalance,
+      message: `Successfully paid ₹${billAmount.toLocaleString("en-IN")} to ${billerId || "Utility Biller"}`,
+      walletBalance: remainingBalance,
       transaction,
     });
   } catch (error) {
+    // Let the centralized error handler convert AppError (e.g. INSUFFICIENT_BALANCE) to JSON
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, message: error.message, code: error.code });
+    }
     res.status(500).json({ success: false, message: error.message });
   }
 };
 
 module.exports = { getBillers, payBill };
-

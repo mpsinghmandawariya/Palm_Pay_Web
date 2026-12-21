@@ -18,7 +18,10 @@ const processAiQuery = async (req, res) => {
       });
     }
 
-    const transactions = await Transaction.find({ userId: req.userId }).sort({ createdAt: -1 }).lean();
+    // Transactions where the user is the payer OR the recipient
+    const transactions = await Transaction.find({
+      $or: [{ payerId: req.userId }, { recipientUserId: req.userId }],
+    }).sort({ createdAt: -1 }).lean();
 
     if (lowerQuery.includes("largest") || lowerQuery.includes("highest") || lowerQuery.includes("biggest")) {
       if (transactions.length === 0) {
@@ -33,7 +36,7 @@ const processAiQuery = async (req, res) => {
 
     if (lowerQuery.includes("spend") || lowerQuery.includes("total") || lowerQuery.includes("month")) {
       const totalSpent = transactions
-        .filter((t) => t.type !== "WALLET_TOPUP" && t.status === "COMPLETED")
+        .filter((t) => t.type !== "WALLET_TOPUP" && t.status === "SUCCESS")
         .reduce((sum, t) => sum + t.amount, 0);
 
       return res.json({
@@ -73,4 +76,3 @@ const processAiQuery = async (req, res) => {
 };
 
 module.exports = { processAiQuery };
-

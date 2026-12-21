@@ -14,9 +14,12 @@ const generateToken = (id) => {
 };
 
 const register = asyncHandler(async (req, res) => {
-  const { name, email, password, avatar } = req.body;
+  const { name, email, password, avatar, pin } = req.body;
   const rawPhone = req.body.phone || req.body.mobile || "";
-  const rawPin = req.body.pin || "1234";
+
+  if (!pin || !/^\d{4}$/.test(String(pin))) {
+    throw new AppError("A 4-digit numeric PIN is required", 400, "VALIDATION_ERROR");
+  }
 
   const normalizedEmail = email.toLowerCase().trim();
   const normalizedPhone = rawPhone.trim();
@@ -34,7 +37,7 @@ const register = asyncHandler(async (req, res) => {
 
   const salt = await bcrypt.genSalt(10);
   const passwordHash = await bcrypt.hash(password, salt);
-  const pinHash = await bcrypt.hash(String(rawPin), salt);
+  const pinHash = await bcrypt.hash(String(pin), salt);
 
   const user = await User.create({
     name: name.trim(),

@@ -39,6 +39,7 @@ const createSession = asyncHandler(async (req, res) => {
     status: session.status,
     amount: session.amount,
     expiresAt: session.expiresAt,
+    merchantName: merchant.businessName,
   });
 });
 
@@ -49,6 +50,12 @@ const identifyPalm = asyncHandler(async (req, res) => {
   const session = await POSSession.findById(sessionId);
   if (!session) {
     throw new AppError("POS Session not found", 404, "SESSION_NOT_FOUND");
+  }
+
+  // Ensure the session belongs to the merchant making the request
+  const merchant = await Merchant.findOne({ _id: session.merchantId, ownerUserId: req.userId });
+  if (!merchant) {
+    throw new AppError("You do not own this POS session", 403, "MERCHANT_SESSION_MISMATCH");
   }
 
   if (session.status !== "AWAITING_SCAN") {
@@ -137,6 +144,12 @@ const authorizePayment = asyncHandler(async (req, res) => {
     throw new AppError("POS Session not found", 404, "SESSION_NOT_FOUND");
   }
 
+  // Ensure the session belongs to the merchant making the request
+  const merchant = await Merchant.findOne({ _id: session.merchantId, ownerUserId: req.userId });
+  if (!merchant) {
+    throw new AppError("You do not own this POS session", 403, "MERCHANT_SESSION_MISMATCH");
+  }
+
   if (session.status !== "IDENTIFIED") {
     throw new AppError("Customer has not been identified on this POS session", 409, "SESSION_NOT_IDENTIFIED");
   }
@@ -147,44 +160,70 @@ const authorizePayment = asyncHandler(async (req, res) => {
     throw new AppError("POS session has expired", 410, "SESSION_EXPIRED");
   }
 
-  const merchant = await Merchant.findById(session.merchantId);
-  if (!merchant) {
-    throw new AppError("Merchant account not found", 404, "MERCHANT_NOT_FOUND");
+  // Idempotency: if already authorized, return the existing result instead of charging twice
+  if (session.status === "AUTHORIZED") {
+    return res.status(200).json({
+      success: true,
+      alreadyAuthorized: true,
+      transactionId: session.transactionId,
+      amount: session.amount,
+      matchScore: session.matchScore,
+    });
   }
 
-  // Check customer balance and debit atomically
+  const customer = await User.findById(session.identifiedUserId);
+  if (!customer) {
+    throw new AppError("Identified customer not found", 404, "CUSTOMER_NOT_FOUND");
+  }
+
+  // Atomic debit + credit inside a MongoDB session so money cannot be lost or double-charged
+  const mongoSession = await mongoose.startSession();
   let remainingBalance;
   try {
-    remainingBalance = await walletService.debit(session.identifiedUserId, session.amount);
-    await walletService.creditMerchant(merchant._id, session.amount);
+    await mongoSession.startTransaction();
+    remainingBalance = await walletService.debit(session.identifiedUserId, session.amount, { session: mongoSession });
+    await walletService.creditMerchant(merchant._id, session.amount, { session: mongoSession });
+
+    const transaction = await Transaction.create(
+      [
+        {
+          payerId: session.identifiedUserId,
+          merchantId: merchant._id,
+          recipientName: merchant.businessName,
+          amount: session.amount,
+          type: "POS_PAYMENT",
+          status: "SUCCESS",
+          authMethod: "PALM",
+          matchScore: session.matchScore,
+        },
+      ],
+      { session: mongoSession }
+    );
+
+    session.status = "AUTHORIZED";
+    session.transactionId = transaction[0]._id;
+    await session.save({ session: mongoSession });
+
+    await mongoSession.commitTransaction();
   } catch (err) {
+    await mongoSession.abortTransaction();
     if (err.code === "INSUFFICIENT_BALANCE") {
       session.status = "CANCELLED";
       await session.save();
     }
     throw err;
+  } finally {
+    mongoSession.endSession();
   }
-
-  const transaction = await Transaction.create({
-    payerId: session.identifiedUserId,
-    merchantId: merchant._id,
-    recipientName: merchant.businessName,
-    amount: session.amount,
-    type: "POS_PAYMENT",
-    status: "SUCCESS",
-    authMethod: "PALM",
-    matchScore: session.matchScore,
-  });
-
-  session.status = "AUTHORIZED";
-  await session.save();
 
   res.status(200).json({
     success: true,
-    transactionId: transaction._id,
+    transactionId: session.transactionId,
     amount: session.amount,
     remainingBalance,
     matchScore: session.matchScore,
+    customerName: customer.name,
+    merchantName: merchant.businessName,
   });
 });
 
