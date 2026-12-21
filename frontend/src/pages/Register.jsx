@@ -61,7 +61,7 @@ export default function Register() {
       localStorage.setItem("palmPayToken", data.token);
       localStorage.setItem("palmPayUser", JSON.stringify(data.user));
 
-      toast.success("✓ Account created! Redirecting to Palm ID enrollment...");
+      toast.success("Account created! Enroll your palm to start paying.");
       navigate("/palm-register");
     } catch (err) {
       toast.error(err.response?.data?.message || "Registration failed. Please try again.");
@@ -72,7 +72,7 @@ export default function Register() {
 
   return (
     <MobileFrame showBottomNav={false}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", padding: "0 16px 0" }}>
         <button className="btn-link" onClick={() => navigate("/")}>
           ← Sign In
         </button>
@@ -81,17 +81,17 @@ export default function Register() {
         </button>
       </div>
 
-      <div style={{ textAlign: "center", margin: "8px 0 20px" }}>
-        <div className="brand-logo-badge" style={{ width: "48px", height: "48px", margin: "0 auto 8px" }}>
-          <span style={{ fontSize: "24px" }}>🖐</span>
+      <div style={{ textAlign: "center", margin: "8px 0 24px" }}>
+        <div className="brand-logo-badge" style={{ width: "44px", height: "44px", margin: "0 auto 10px", background: "var(--color-primary-gradient)" }}>
+          <span style={{ fontSize: "22px" }}>🖐</span>
         </div>
-        <h2 style={{ fontSize: "20px", fontWeight: "800" }}>Create Account</h2>
+        <h2 style={{ fontSize: "20px", fontWeight: "800", marginBottom: "4px" }}>Create Account</h2>
         <p style={{ color: "var(--text-muted)", fontSize: "13px", marginTop: "2px" }}>
           Enroll once to pay with your palm everywhere
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+      <form onSubmit={handleSubmit} style={{ padding: "0 16px", display: "flex", flexDirection: "column", gap: "14px" }}>
         <div>
           <label className="input-label">Full Name</label>
           <div className="input-with-icon">
@@ -103,7 +103,7 @@ export default function Register() {
               value={form.name}
               onChange={handleChange}
               className="form-input"
-              style={{ paddingLeft: "38px" }}
+              style={{ paddingLeft: "42px" }}
               required
               autoFocus
             />
@@ -121,7 +121,7 @@ export default function Register() {
               value={form.email}
               onChange={handleChange}
               className="form-input"
-              style={{ paddingLeft: "38px" }}
+              style={{ paddingLeft: "42px" }}
               required
             />
           </div>
@@ -139,7 +139,7 @@ export default function Register() {
               value={form.mobile}
               onChange={handleChange}
               className="form-input"
-              style={{ paddingLeft: "38px" }}
+              style={{ paddingLeft: "42px" }}
               required
             />
           </div>
@@ -157,7 +157,7 @@ export default function Register() {
                 value={form.password}
                 onChange={handleChange}
                 className="form-input"
-                style={{ paddingLeft: "34px" }}
+                style={{ paddingLeft: "38px" }}
                 required
               />
             </div>
@@ -173,7 +173,7 @@ export default function Register() {
                 value={form.confirmPassword}
                 onChange={handleChange}
                 className="form-input"
-                style={{ paddingLeft: "34px" }}
+                style={{ paddingLeft: "38px" }}
                 required
               />
             </div>
@@ -192,7 +192,7 @@ export default function Register() {
               value={form.pin}
               onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, "") })}
               className="form-input"
-              style={{ paddingLeft: "34px", letterSpacing: "8px" }}
+              style={{ paddingLeft: "38px", letterSpacing: "10px" }}
               required
             />
           </div>
@@ -205,7 +205,7 @@ export default function Register() {
           className="btn-primary"
           type="submit"
           disabled={loading}
-          style={{ width: "100%", marginTop: "10px" }}
+          style={{ width: "100%", marginTop: "8px" }}
         >
           {loading ? "Creating Account..." : "Create Account & Enroll Palm →"}
         </button>

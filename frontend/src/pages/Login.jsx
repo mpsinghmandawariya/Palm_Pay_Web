@@ -20,10 +20,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
 
   const handleChange = (e) => {
-    setForm({
-      ...form,
-      [e.target.name]: e.target.value,
-    });
+    setForm({ ...form, [e.target.name]: e.target.value });
   };
 
   const handleSubmit = async (e) => {
@@ -42,7 +39,7 @@ export default function Login() {
       localStorage.setItem("palmPayToken", data.token);
       localStorage.setItem("palmPayUser", JSON.stringify(data.user));
 
-      toast.success(`✓ Welcome back, ${data.user.name.split(" ")[0]}!`);
+      toast.success(`Welcome back, ${data.user.name.split(" ")[0]}!`);
       navigate("/dashboard");
     } catch (err) {
       toast.error(err.response?.data?.message || "Invalid login credentials. Please try again.");
@@ -53,8 +50,8 @@ export default function Login() {
 
   return (
     <MobileFrame showBottomNav={false}>
-      {/* THEME TOGGLE AT TOP RIGHT */}
-      <div style={{ display: "flex", justifyContent: "flex-end", padding: "10px 0 0" }}>
+      {/* THEME TOGGLE */}
+      <div style={{ display: "flex", justifyContent: "flex-end", padding: "12px 16px 0" }}>
         <button
           className="btn-icon"
           onClick={toggleTheme}
@@ -67,28 +64,26 @@ export default function Login() {
 
       {!showLoginForm ? (
         /* SCREEN 1: ONBOARDING VIEW */
-        <div className="onboarding-screen">
-          <div className="brand-header-logo">
-            <div className="brand-logo-icon">🖐</div>
-            <span>Palm Pay</span>
+        <div className="onboarding-screen" style={{ padding: "0 20px 20px" }}>
+          <div className="brand-header-logo" style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "24px" }}>
+            <div className="brand-logo-icon" style={{ width: "34px", height: "34px", borderRadius: "10px", background: "var(--color-primary-gradient)", display: "flex", alignItems: "center", justifyContent: "center", color: "white", boxShadow: "var(--shadow-md)" }}>
+              <Fingerprint size={18} />
+            </div>
+            <span style={{ fontSize: "20px", fontWeight: "800", letterSpacing: "-0.02em" }}>Palm Pay</span>
           </div>
 
-          <div className="hero-illustration-box">
+          <div className="hero-illustration-box" style={{ marginBottom: "24px" }}>
             <OnboardingIllustration />
           </div>
 
-          <div className="carousel-dots">
-            <div className="dot active" />
-            <div className="dot" />
-            <div className="dot" />
+          <div className="onboarding-text-content" style={{ textAlign: "center" }}>
+            <h1 style={{ fontSize: "26px", fontWeight: "800", marginBottom: "10px", letterSpacing: "-0.02em" }}>Contactless Palm Payments</h1>
+            <p style={{ color: "var(--text-muted)", fontSize: "15px", lineHeight: "1.5", marginBottom: "24px" }}>
+              Pay instantly with your palm print. Zero physical cards, zero passwords, 100% encrypted.
+            </p>
           </div>
 
-          <div className="onboarding-text-content">
-            <h1>Contactless Palm Biometrics</h1>
-            <p>Pay instantly with your palm print. Zero physical cards, zero passwords, 100% encrypted.</p>
-          </div>
-
-          <div className="onboarding-actions">
+          <div className="onboarding-actions" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             <button className="btn-primary" onClick={() => setShowLoginForm(true)} style={{ width: "100%" }}>
               Sign In to Wallet
             </button>
@@ -98,23 +93,23 @@ export default function Login() {
           </div>
         </div>
       ) : (
-        /* SCREEN 1: LOGIN FORM VIEW */
-        <div style={{ paddingTop: "10px" }}>
-          <button className="btn-link" onClick={() => setShowLoginForm(false)} style={{ marginBottom: "14px" }}>
-            ← Back to Intro
+        /* LOGIN FORM VIEW */
+        <div style={{ paddingTop: "10px", padding: "0 20px 20px" }}>
+          <button className="btn-link" onClick={() => setShowLoginForm(false)} style={{ marginBottom: "16px", width: "fit-content" }}>
+            ← Back
           </button>
 
-          <div style={{ textAlign: "center", margin: "14px 0 24px" }}>
-            <div className="icon-badge-round" style={{ width: "56px", height: "56px", margin: "0 auto 10px" }}>
-              <Fingerprint size={28} />
+          <div style={{ textAlign: "center", margin: "8px 0 24px" }}>
+            <div className="icon-badge-round" style={{ width: "52px", height: "52px", margin: "0 auto 12px", background: "var(--color-primary-gradient)", color: "white", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "var(--shadow-md)" }}>
+              <Fingerprint size={24} />
             </div>
-            <h2 style={{ fontSize: "22px", fontWeight: "800" }}>Welcome Back</h2>
+            <h2 style={{ fontSize: "22px", fontWeight: "800", marginBottom: "6px" }}>Welcome Back</h2>
             <p style={{ color: "var(--text-muted)", fontSize: "13px", marginTop: "4px" }}>
-              Sign in to your Palm Pay enterprise wallet
+              Sign in to your Palm Pay wallet
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+          <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             <div>
               <label className="input-label">Email or Mobile Number</label>
               <div className="input-with-icon">
@@ -126,7 +121,7 @@ export default function Login() {
                   value={form.identifier}
                   onChange={handleChange}
                   className="form-input"
-                  style={{ paddingLeft: "38px" }}
+                  style={{ paddingLeft: "42px" }}
                   required
                   autoFocus
                 />
@@ -144,7 +139,7 @@ export default function Login() {
                   value={form.password}
                   onChange={handleChange}
                   className="form-input"
-                  style={{ paddingLeft: "38px" }}
+                  style={{ paddingLeft: "42px" }}
                   required
                 />
               </div>
@@ -154,7 +149,7 @@ export default function Login() {
               className="btn-primary"
               type="submit"
               disabled={loading}
-              style={{ marginTop: "10px", width: "100%" }}
+              style={{ marginTop: "8px", width: "100%" }}
             >
               {loading ? "Signing in..." : "Sign In"}
             </button>

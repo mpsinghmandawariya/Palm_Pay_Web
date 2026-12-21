@@ -10,7 +10,8 @@ import {
   ShieldCheck,
   Search,
   QrCode,
-  Camera
+  Camera,
+  ArrowLeft,
 } from "lucide-react";
 import MobileFrame from "../components/MobileFrame";
 import Header from "../components/Header";
@@ -141,16 +142,17 @@ export default function PayAmount() {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          background: "var(--bg-subtle)",
+          background: "var(--color-info-bg)",
+          borderColor: "rgba(6, 182, 214, 0.3)",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <div className="icon-badge-round" style={{ width: "36px", height: "36px", background: "var(--color-accent-blue)", color: "#0284c7" }}>
-            <QrCode size={18} />
+          <div className="icon-badge-round" style={{ width: "34px", height: "34px", background: "var(--color-info)", color: "#ffffff" }}>
+            <QrCode size={16} />
           </div>
           <div>
-            <strong style={{ fontSize: "13px", display: "block" }}>Scan QR Code</strong>
-            <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>Scan Palm Pay or UPI QR to auto-fill</span>
+            <strong style={{ fontSize: "13px", display: "block", color: "var(--color-info)" }}>Scan QR Code</strong>
+            <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>Scan Palm Pay QR to auto-fill</span>
           </div>
         </div>
         <ArrowRight size={16} className="text-muted" />
@@ -239,7 +241,7 @@ export default function PayAmount() {
                 value={mobileNumber}
                 onChange={(e) => setMobileNumber(e.target.value)}
                 className="form-input"
-                style={{ paddingLeft: "38px" }}
+                style={{ paddingLeft: "42px" }}
                 required
               />
             </div>
@@ -253,8 +255,8 @@ export default function PayAmount() {
               <div
                 className="enterprise-card-box"
                 style={{
-                  background: "var(--color-accent-green)",
-                  borderColor: "rgba(22, 163, 74, 0.3)",
+                  background: "var(--color-success-bg)",
+                  borderColor: "rgba(16, 185, 129, 0.3)",
                   padding: "8px 12px",
                   marginTop: "8px",
                   display: "flex",
@@ -280,7 +282,7 @@ export default function PayAmount() {
                 value={recipientName}
                 onChange={(e) => setRecipientName(e.target.value)}
                 className="form-input"
-                style={{ paddingLeft: "38px" }}
+                style={{ paddingLeft: "42px" }}
                 required
               />
             </div>

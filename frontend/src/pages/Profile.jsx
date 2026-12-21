@@ -17,7 +17,7 @@ import {
   QrCode,
   Camera,
   Edit2,
-  Check
+  Check,
 } from "lucide-react";
 import MobileFrame from "../components/MobileFrame";
 import Header from "../components/Header";
@@ -65,7 +65,6 @@ export default function Profile() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Check size limit (< 2MB)
     if (file.size > 2 * 1024 * 1024) {
       toast.error("Image file size should be less than 2MB");
       return;
@@ -79,7 +78,7 @@ export default function Profile() {
         if (res.data?.success) {
           setProfile(res.data.user);
           localStorage.setItem("palmPayUser", JSON.stringify(res.data.user));
-          toast.success("✓ Profile photo updated successfully!");
+          toast.success("Profile photo updated successfully!");
         }
       } catch (err) {
         toast.error(err.response?.data?.message || "Failed to update profile photo");
@@ -99,7 +98,7 @@ export default function Profile() {
       if (res.data?.success) {
         setProfile(res.data.user);
         localStorage.setItem("palmPayUser", JSON.stringify(res.data.user));
-        toast.success("✓ Profile information updated!");
+        toast.success("Profile information updated!");
         setShowEditModal(false);
       }
     } catch (err) {
@@ -113,7 +112,7 @@ export default function Profile() {
     setDeleting(true);
     try {
       await API.delete("/palm");
-      toast.success("✓ Biometric palm profile and embeddings permanently deleted");
+      toast.success("Biometric palm profile permanently deleted");
       setShowDeleteModal(false);
       loadProfile();
     } catch (err) {
@@ -138,262 +137,274 @@ export default function Profile() {
     }).format(val || 0);
   };
 
+  if (loading) {
+    return (
+      <MobileFrame showBottomNav={true}>
+        <Header
+          title="Profile & Settings"
+          subtitle="Identity & privacy controls"
+          showBack={true}
+          backTo="/dashboard"
+        />
+        <div style={{ marginTop: "40px" }}>
+          <SkeletonCard height="160px" />
+        </div>
+      </MobileFrame>
+    );
+  }
+
   return (
     <MobileFrame showBottomNav={true}>
       <Header
         title="Profile & Settings"
-        subtitle="Identity, QR & Privacy Controls"
+        subtitle="Identity & privacy controls"
         showBack={true}
         backTo="/dashboard"
       />
 
-      {loading ? (
-        <div style={{ marginTop: "16px" }}>
-          <SkeletonCard height="160px" />
-        </div>
-      ) : (
-        <div style={{ padding: "8px 0" }}>
-          {/* USER AVATAR & HEADER */}
-          <div style={{ textAlign: "center", margin: "10px 0 16px" }}>
-            <div style={{ position: "relative", width: "80px", height: "80px", margin: "0 auto 10px" }}>
-              {profile?.avatar ? (
-                <img
-                  src={profile.avatar}
-                  alt={profile.name}
-                  style={{
-                    width: "80px",
-                    height: "80px",
-                    borderRadius: "50%",
-                    objectFit: "cover",
-                    border: "3px solid var(--border-medium)",
-                    boxShadow: "0 4px 14px rgba(0, 0, 0, 0.1)",
-                  }}
-                />
-              ) : (
-                <div
-                  className="user-avatar-large"
-                  style={{ width: "80px", height: "80px", fontSize: "30px", margin: 0 }}
-                >
-                  {profile?.name?.charAt(0)?.toUpperCase() || "U"}
-                </div>
-              )}
-
-              {/* UPLOAD / EDIT AVATAR CAMERA BUTTON */}
-              <button
-                type="button"
-                className="btn-icon"
-                onClick={() => fileInputRef.current?.click()}
-                title="Change Profile Photo"
+      <div style={{ padding: "12px 0" }}>
+        {/* USER AVATAR & HEADER */}
+        <div style={{ textAlign: "center", margin: "8px 0 20px" }}>
+          <div style={{ position: "relative", width: "88px", height: "88px", margin: "0 auto 12px" }}>
+            {profile?.avatar ? (
+              <img
+                src={profile.avatar}
+                alt={profile.name}
                 style={{
-                  position: "absolute",
-                  bottom: "0",
-                  right: "-4px",
-                  width: "28px",
-                  height: "28px",
+                  width: "88px",
+                  height: "88px",
                   borderRadius: "50%",
-                  background: "var(--color-primary)",
-                  color: "#ffffff",
-                  boxShadow: "0 2px 8px rgba(0, 0, 0, 0.2)",
-                  padding: 0,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
+                  objectFit: "cover",
+                  border: "3px solid var(--border-medium)",
+                  boxShadow: "0 4px 14px rgba(0, 0, 0, 0.1)",
                 }}
-              >
-                <Camera size={14} />
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                style={{ display: "none" }}
-                onChange={handleAvatarChange}
               />
-            </div>
-
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}>
-              <h2 style={{ fontSize: "19px", fontWeight: "800", margin: 0 }}>{profile?.name || "User"}</h2>
-              <button
-                className="btn-icon"
-                onClick={() => setShowEditModal(true)}
-                title="Edit name and mobile"
-                style={{ width: "24px", height: "24px", padding: 0 }}
+            ) : (
+              <div
+                className="user-avatar-large"
+                style={{ width: "88px", height: "88px", fontSize: "34px", margin: 0 }}
               >
-                <Edit2 size={13} className="text-muted" />
-              </button>
-            </div>
-
-            <span style={{ color: "var(--text-muted)", fontSize: "13px", display: "block", marginTop: "2px" }}>
-              {profile?.email} • +91 {profile?.phone}
-            </span>
-          </div>
-
-          {/* MY QR CODE RECEIVE MONEY BANNER */}
-          <div
-            className="enterprise-card-box"
-            onClick={() => setShowQRModal(true)}
-            style={{
-              cursor: "pointer",
-              marginBottom: "14px",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              background: "var(--color-accent-blue)",
-              borderColor: "rgba(2, 132, 199, 0.3)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-              <div className="icon-badge-round" style={{ background: "#ffffff", color: "#0284c7" }}>
-                <QrCode size={20} />
+                {profile?.name?.charAt(0)?.toUpperCase() || "U"}
               </div>
-              <div>
-                <strong style={{ fontSize: "14px", display: "block", color: "#0284c7" }}>My Payment QR Code</strong>
-                <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                  Show QR to receive money into your Palm Pay wallet
-                </span>
-              </div>
-            </div>
-            <ChevronRight size={18} color="#0284c7" />
-          </div>
+            )}
 
-          {/* STATUS CARDS */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "20px" }}>
-            {/* PALM ID STATUS */}
-            <div className="tx-compact-item" style={{ cursor: "default" }}>
-              <div className="tx-compact-left">
-                <div className="icon-badge-round" style={{ background: "var(--accent-purple)", color: "#9333ea" }}>
-                  <Fingerprint size={20} />
-                </div>
-                <div className="tx-compact-info">
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>Biometric Identity</span>
-                  <h5 style={{ fontSize: "14px", fontWeight: "700" }}>
-                    Palm ID: {profile?.palmRegistered ? "● Registered" : "○ Not Enrolled"}
-                  </h5>
-                </div>
-              </div>
-
-              {profile?.palmRegistered ? (
-                <span className="badge-pill badge-success">
-                  <CheckCircle2 size={12} style={{ marginRight: "3px" }} /> Enrolled (1280-d)
-                </span>
-              ) : (
-                <span className="badge-pill badge-neutral">Inactive</span>
-              )}
-            </div>
-
-            {/* WALLET BALANCE */}
-            <div className="tx-compact-item" style={{ cursor: "default" }}>
-              <div className="tx-compact-left">
-                <div className="icon-badge-round" style={{ background: "var(--accent-green)", color: "var(--color-success)" }}>
-                  <CreditCard size={20} />
-                </div>
-                <div className="tx-compact-info">
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>Available Balance</span>
-                  <h5 style={{ fontSize: "15px", fontWeight: "800" }}>
-                    Wallet: {formatCurrency(profile?.walletBalance || 0)}
-                  </h5>
-                </div>
-              </div>
-            </div>
-
-            {/* SECURITY STATUS */}
-            <div className="tx-compact-item" style={{ cursor: "default" }}>
-              <div className="tx-compact-left">
-                <div className="icon-badge-round" style={{ background: "var(--accent-blue)", color: "#0284c7" }}>
-                  <ShieldCheck size={20} />
-                </div>
-                <div className="tx-compact-info">
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>Payment Authentication</span>
-                  <h5 style={{ fontSize: "14px", fontWeight: "700" }}>Palm Biometrics + PIN Fallback ✓</h5>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* PRIVACY & BIOMETRIC CONTROLS */}
-          <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", display: "block", marginBottom: "8px", letterSpacing: "0.05em" }}>
-            Biometric Privacy Controls
-          </span>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "20px" }}>
             <button
-              className="btn-outline"
-              onClick={() => navigate("/palm-register")}
-              style={{ width: "100%", justifyContent: "flex-start", padding: "12px 14px", gap: "10px" }}
+              type="button"
+              className="btn-icon"
+              onClick={() => fileInputRef.current?.click()}
+              title="Change Profile Photo"
+              style={{
+                position: "absolute",
+                bottom: "0",
+                right: "-2px",
+                width: "34px",
+                height: "34px",
+                borderRadius: "50%",
+                background: "var(--color-primary-gradient)",
+                color: "#ffffff",
+                boxShadow: "0 2px 8px rgba(0, 0, 0, 0.2)",
+                padding: 0,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                border: "2px solid var(--bg-surface)",
+              }}
             >
-              <RefreshCw size={16} />
-              <span style={{ flex: 1, textAlign: "left" }}>Re-register Palm Biometrics</span>
-              <ChevronRight size={16} className="text-muted" />
+              <Camera size={14} />
             </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              style={{ display: "none" }}
+              onChange={handleAvatarChange}
+            />
+          </div>
 
-            {profile?.palmRegistered && (
-              <button
-                className="btn-outline"
-                onClick={() => setShowDeleteModal(true)}
-                style={{
-                  width: "100%",
-                  justifyContent: "flex-start",
-                  padding: "12px 14px",
-                  gap: "10px",
-                  color: "var(--color-danger)",
-                  borderColor: "rgba(220, 38, 38, 0.3)",
-                }}
-              >
-                <Trash2 size={16} />
-                <span style={{ flex: 1, textAlign: "left" }}>Delete Palm Data & Templates</span>
-                <ChevronRight size={16} />
-              </button>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}>
+            <h2 style={{ fontSize: "20px", fontWeight: "800", margin: 0 }}>{profile?.name || "User"}</h2>
+            <button
+              className="btn-icon"
+              onClick={() => setShowEditModal(true)}
+              title="Edit name and mobile"
+              style={{ width: "28px", height: "28px", padding: 0 }}
+            >
+              <Edit2 size={14} className="text-muted" />
+            </button>
+          </div>
+
+          <span style={{ color: "var(--text-muted)", fontSize: "13px", display: "block", marginTop: "4px" }}>
+            {profile?.email} • {profile?.phone}
+          </span>
+        </div>
+
+        {/* MY QR CODE RECEIVE MONEY BANNER */}
+        <div
+          className="enterprise-card-box"
+          onClick={() => setShowQRModal(true)}
+          style={{
+            cursor: "pointer",
+            marginBottom: "20px",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            background: "var(--color-primary-gradient)",
+            color: "white",
+            border: "none",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <div className="icon-badge-round" style={{ background: "rgba(255,255,255,0.2)", color: "white" }}>
+              <QrCode size={20} />
+            </div>
+            <div>
+              <strong style={{ fontSize: "14px", display: "block", color: "#ffffff" }}>My Payment QR Code</strong>
+              <span style={{ fontSize: "11px", color: "rgba(255,255,255,0.85)" }}>
+                Show QR to receive money into your wallet
+              </span>
+            </div>
+          </div>
+          <ChevronRight size={18} color="white" />
+        </div>
+
+        {/* STATUS CARDS */}
+        <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "20px" }}>
+          {/* PALM ID STATUS */}
+          <div className="tx-compact-item" style={{ cursor: "default" }}>
+            <div className="tx-compact-left">
+              <div className="icon-badge-round" style={{ background: "var(--color-primary-gradient)" }}>
+                <Fingerprint size={20} />
+              </div>
+              <div className="tx-compact-info">
+                <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>Biometric Identity</span>
+                <h5 style={{ fontSize: "14px", fontWeight: "700" }}>
+                  Palm ID: {profile?.palmRegistered ? "● Registered" : "○ Not Enrolled"}
+                </h5>
+              </div>
+            </div>
+
+            {profile?.palmRegistered ? (
+              <span className="badge-pill badge-success">
+                <CheckCircle2 size={12} style={{ marginRight: "3px" }} /> Enrolled (1280-d)
+              </span>
+            ) : (
+              <span className="badge-pill badge-neutral">Inactive</span>
             )}
           </div>
 
-          {/* LEGAL & COMPLIANCE SECTION */}
-          <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", display: "block", marginBottom: "8px", letterSpacing: "0.05em" }}>
-            Legal & Compliance
-          </span>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "20px" }}>
-            <button
-              className="btn-outline"
-              onClick={() => navigate("/privacy")}
-              style={{ width: "100%", justifyContent: "flex-start", padding: "12px 14px", gap: "10px" }}
-            >
-              <Lock size={16} color="#0284c7" />
-              <span style={{ flex: 1, textAlign: "left" }}>Biometric Privacy Policy (GDPR / BIPA)</span>
-              <ChevronRight size={16} className="text-muted" />
-            </button>
-
-            <button
-              className="btn-outline"
-              onClick={() => navigate("/terms")}
-              style={{ width: "100%", justifyContent: "flex-start", padding: "12px 14px", gap: "10px" }}
-            >
-              <FileText size={16} color="#9333ea" />
-              <span style={{ flex: 1, textAlign: "left" }}>Terms of Service & Demo Scope</span>
-              <ChevronRight size={16} className="text-muted" />
-            </button>
+          {/* WALLET BALANCE */}
+          <div className="tx-compact-item" style={{ cursor: "default" }}>
+            <div className="tx-compact-left">
+              <div className="icon-badge-round" style={{ background: "var(--color-success-bg)", color: "var(--color-success)" }}>
+                <CreditCard size={20} />
+              </div>
+              <div className="tx-compact-info">
+                <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>Available Balance</span>
+                <h5 style={{ fontSize: "15px", fontWeight: "800" }}>
+                  Wallet: {formatCurrency(profile?.walletBalance || 0)}
+                </h5>
+              </div>
+            </div>
           </div>
 
-          {/* PHASE 2 MERCHANT POS LINK */}
+          {/* SECURITY STATUS */}
+          <div className="tx-compact-item" style={{ cursor: "default" }}>
+            <div className="tx-compact-left">
+              <div className="icon-badge-round" style={{ background: "var(--color-info-bg)", color: "var(--color-info)" }}>
+                <ShieldCheck size={20} />
+              </div>
+              <div className="tx-compact-info">
+                <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>Payment Authentication</span>
+                <h5 style={{ fontSize: "14px", fontWeight: "700" }}>Palm Biometrics + PIN Fallback ✓</h5>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* PRIVACY & BIOMETRIC CONTROLS */}
+        <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", display: "block", marginBottom: "10px", letterSpacing: "0.05em" }}>
+          Biometric Privacy Controls
+        </span>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "20px" }}>
           <button
             className="btn-outline"
-            onClick={() => navigate("/pos")}
-            style={{ width: "100%", justifyContent: "flex-start", padding: "12px 14px", gap: "10px", marginBottom: "10px" }}
+            onClick={() => navigate("/palm-register")}
+            style={{ width: "100%", justifyContent: "flex-start", padding: "12px 14px", gap: "10px", textAlign: "left" }}
           >
-            <Store size={16} color="#9333ea" />
-            <span style={{ flex: 1, textAlign: "left" }}>Open Merchant POS Terminal (1:N Demo)</span>
+            <RefreshCw size={16} />
+            <span style={{ flex: 1 }}>Re-register Palm Biometrics</span>
             <ChevronRight size={16} className="text-muted" />
           </button>
 
-          {/* LOGOUT BUTTON */}
+          {profile?.palmRegistered && (
+            <button
+              className="btn-outline"
+              onClick={() => setShowDeleteModal(true)}
+              style={{
+                width: "100%",
+                justifyContent: "flex-start",
+                padding: "12px 14px",
+                gap: "10px",
+                color: "var(--color-danger)",
+                borderColor: "rgba(239, 68, 68, 0.3)",
+                textAlign: "left",
+              }}
+            >
+              <Trash2 size={16} />
+              <span style={{ flex: 1 }}>Delete Palm Data & Templates</span>
+              <ChevronRight size={16} />
+            </button>
+          )}
+        </div>
+
+        {/* LEGAL & COMPLIANCE SECTION */}
+        <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", display: "block", marginBottom: "10px", letterSpacing: "0.05em" }}>
+          Legal & Compliance
+        </span>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "20px" }}>
           <button
             className="btn-outline"
-            onClick={handleLogout}
-            style={{ width: "100%", marginTop: "10px", color: "var(--text-muted)" }}
+            onClick={() => navigate("/privacy")}
+            style={{ width: "100%", justifyContent: "flex-start", padding: "12px 14px", gap: "10px", textAlign: "left" }}
           >
-            <LogOut size={16} style={{ marginRight: "6px" }} /> Log Out
+            <Lock size={16} color="#0284c7" />
+            <span style={{ flex: 1 }}>Biometric Privacy Policy (GDPR / BIPA)</span>
+            <ChevronRight size={16} className="text-muted" />
+          </button>
+
+          <button
+            className="btn-outline"
+            onClick={() => navigate("/terms")}
+            style={{ width: "100%", justifyContent: "flex-start", padding: "12px 14px", gap: "10px", textAlign: "left" }}
+          >
+            <FileText size={16} color="#9333ea" />
+            <span style={{ flex: 1 }}>Terms of Service & Demo Scope</span>
+            <ChevronRight size={16} className="text-muted" />
           </button>
         </div>
-      )}
+
+        {/* PHASE 2 MERCHANT POS LINK */}
+        <button
+          className="btn-outline"
+          onClick={() => navigate("/pos")}
+          style={{ width: "100%", justifyContent: "flex-start", padding: "12px 14px", gap: "10px", marginBottom: "10px", textAlign: "left" }}
+        >
+          <Store size={16} color="#9333ea" />
+          <span style={{ flex: 1 }}>Open Merchant POS Terminal (1:N Demo)</span>
+          <ChevronRight size={16} className="text-muted" />
+        </button>
+
+        {/* LOGOUT BUTTON */}
+        <button
+          className="btn-outline"
+          onClick={handleLogout}
+          style={{ width: "100%", marginTop: "10px", color: "var(--text-muted)", border: "none" }}
+        >
+          <LogOut size={16} style={{ marginRight: "6px" }} /> Log Out
+        </button>
+      </div>
 
       {/* RECEIVE MONEY QR CODE MODAL */}
       <ReceiveQRModal
@@ -447,13 +458,13 @@ export default function Profile() {
       {showDeleteModal && (
         <div className="modal-backdrop" onClick={() => setShowDeleteModal(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <div className="modal-icon-bubble" style={{ background: "var(--accent-pink)", color: "var(--color-danger)" }}>
+            <div className="modal-icon-bubble" style={{ background: "var(--color-danger-bg)", color: "var(--color-danger)" }}>
               <AlertTriangle size={26} />
             </div>
 
             <h3 style={{ fontSize: "18px", fontWeight: "800", marginBottom: "6px" }}>Delete Palm Biometric Data?</h3>
             <p style={{ color: "var(--text-muted)", fontSize: "13px", marginBottom: "20px", lineHeight: "1.4" }}>
-              In accordance with GDPR & Biometric Data Privacy standards, this will permanently delete your stored 1280-d mathematical palm template from our servers.
+              In accordance with GDPR & Biometric Data Privacy standards, this will permanently delete your stored 1280-d mathematical palm template.
             </p>
 
             <button

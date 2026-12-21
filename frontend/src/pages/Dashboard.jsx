@@ -3,14 +3,10 @@ import { useNavigate } from "react-router-dom";
 import {
   Fingerprint,
   Plus,
-  ArrowUpRight,
   ShieldCheck,
-  Store,
   ChevronRight,
   Inbox,
-  QrCode,
-  ArrowDownLeft,
-  RefreshCw
+  Send,
 } from "lucide-react";
 import MobileFrame from "../components/MobileFrame";
 import Header from "../components/Header";
@@ -38,7 +34,7 @@ export default function Dashboard() {
       setLoading(true);
       const [walletRes, txRes] = await Promise.all([
         API.get("/wallet"),
-        API.get("/transactions?limit=10"),
+        API.get("/transactions?limit=5"),
       ]);
 
       setWallet(walletRes.data);
@@ -98,24 +94,23 @@ export default function Dashboard() {
     <MobileFrame showBottomNav={true}>
       <Header
         title="Palm Pay"
-        subtitle="Biometric Wallet"
+        subtitle="Your contactless wallet"
         showMlHealth={true}
         showQrReceive={true}
       />
 
       {loading ? (
         <div style={{ display: "flex", flexDirection: "column", gap: "16px", padding: "10px 0" }}>
-          <SkeletonCard height="160px" />
+          <SkeletonCard height="150px" />
           <SkeletonTransactionList count={3} />
         </div>
       ) : (
         <>
-          {/* WALLET BALANCE HERO CARD */}
+          {/* WALLET BALANCE HERO CARD — PhonePe style */}
           <div className="dashboard-balance-card">
             <div className="balance-top-row">
               <div className="balance-greeting">
-                <span className="balance-sub-label">Hello, {user?.name?.split(" ")[0] || "User"}</span>
-                <span style={{ fontSize: "12px", color: "var(--text-muted)", display: "block" }}>Wallet Balance</span>
+                <span className="balance-sub-label">Available Balance</span>
                 <h2 className="balance-large-amount">{formatCurrency(balance)}</h2>
               </div>
 
@@ -125,11 +120,11 @@ export default function Dashboard() {
                     src={avatar}
                     alt={user?.name}
                     style={{
-                      width: "36px",
-                      height: "36px",
+                      width: "32px",
+                      height: "32px",
                       borderRadius: "50%",
                       objectFit: "cover",
-                      border: "2px solid var(--border-medium)",
+                      border: "2px solid rgba(255,255,255,0.3)",
                     }}
                   />
                 ) : (
@@ -143,8 +138,8 @@ export default function Dashboard() {
 
             {isPalmRegistered ? (
               <div className="biometric-status-chip active">
-                <ShieldCheck size={14} />
-                <span>Palm ID Active • 1280-d Template</span>
+                <ShieldCheck size={12} />
+                <span>Palm ID Active • Instant Pay</span>
               </div>
             ) : (
               <div
@@ -152,89 +147,128 @@ export default function Dashboard() {
                 onClick={() => navigate("/palm-register")}
                 style={{ cursor: "pointer" }}
               >
-                <Fingerprint size={14} />
-                <span>Enroll Palm ID to enable 1-tap pay →</span>
+                <Fingerprint size={12} />
+                <span>Enroll Palm ID to pay</span>
               </div>
             )}
 
-            {/* THREE PRIMARY ACTIONS: [ PAY ] [ RECEIVE QR ] [ ADD MONEY ] */}
-            <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr 1fr", gap: "8px", marginTop: "10px" }}>
+            {/* THREE PRIMARY ACTIONS — PhonePay style */}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px", marginTop: "16px" }}>
               <button
-                className="btn-primary"
-                onClick={() => navigate("/pay")}
-                style={{ padding: "10px 8px", fontSize: "13px" }}
+                className="action-pill-item"
+                onClick={() => navigate("/pay-with-palm")}
+                aria-label="Send money"
               >
-                <Fingerprint size={16} style={{ marginRight: "4px" }} />
-                Pay
+                <div className="action-pill-icon">
+                  <Send size={18} strokeWidth={2} />
+                </div>
+                <span>Send</span>
               </button>
 
               <button
-                className="btn-outline"
+                className="action-pill-item hero"
+                onClick={() => navigate("/pay-with-palm")}
+                aria-label="Pay with palm"
+              >
+                <div className="action-pill-icon">
+                  <Fingerprint size={20} strokeWidth={2} />
+                </div>
+                <span>Palm Pay</span>
+              </button>
+
+              <button
+                className="action-pill-item"
                 onClick={() => setShowReceiveQR(true)}
-                style={{ padding: "10px 8px", fontSize: "13px" }}
+                aria-label="Receive money"
               >
-                <QrCode size={15} style={{ marginRight: "4px" }} />
-                Receive
-              </button>
-
-              <button
-                className="btn-outline"
-                onClick={() => setShowTopUp(true)}
-                style={{ padding: "10px 8px", fontSize: "13px" }}
-              >
-                <Plus size={15} style={{ marginRight: "4px" }} />
-                Top Up
+                <div className="action-pill-icon">
+                  <Receive size={18} strokeWidth={2} />
+                </div>
+                <span>Receive</span>
               </button>
             </div>
           </div>
 
-          {/* MERCHANT POS BANNER (PHASE 2 ENTRY POINT) */}
-          <div
-            className="enterprise-card-box"
-            onClick={() => navigate("/pos")}
-            style={{
-              cursor: "pointer",
-              marginBottom: "16px",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              background: "var(--bg-subtle)",
-              borderColor: "var(--border-light)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-              <div className="icon-badge-round" style={{ background: "var(--accent-purple)", color: "#9333ea" }}>
-                <Store size={20} />
+          {/* SECONDARY ACTIONS GRID */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "10px", marginBottom: "16px" }}>
+            <button
+              className="service-grid-item"
+              onClick={() => setShowTopUp(true)}
+              aria-label="Top up wallet"
+            >
+              <div className="service-circle-icon" style={{ background: "var(--color-success-bg)", color: "var(--color-success)" }}>
+                <Plus size={18} />
               </div>
-              <div>
-                <strong style={{ fontSize: "14px", display: "block" }}>Merchant POS Terminal</strong>
-                <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                  Test 1:N Biometric Identification at Store Checkout
-                </span>
+              <span className="service-grid-label">Top Up</span>
+            </button>
+
+            <button
+              className="service-grid-item"
+              onClick={() => navigate("/bills")}
+              aria-label="Pay bills"
+            >
+              <div className="service-circle-icon" style={{ background: "var(--color-warning-bg)", color: "var(--color-warning)" }}>
+                <CreditCard size={18} />
+              </div>
+              <span className="service-grid-label">Bills</span>
+            </button>
+
+            <button
+              className="service-grid-item"
+              onClick={() => navigate("/merchant")}
+              aria-label="Merchant POS"
+            >
+              <div className="service-circle-icon" style={{ background: "var(--color-info-bg)", color: "var(--color-info)" }}>
+                <Store size={18} />
+              </div>
+              <span className="service-grid-label">POS</span>
+            </button>
+
+            <button
+              className="service-grid-item"
+              onClick={() => navigate("/security")}
+              aria-label="Security center"
+            >
+              <div className="service-circle-icon" style={{ background: "var(--color-primary-gradient)" }}>
+                <Lock size={18} />
+              </div>
+              <span className="service-grid-label">Security</span>
+            </button>
+          </div>
+
+          {/* PROMO BANNER */}
+          <div className="promo-banner-card">
+            <div>
+              <div className="promo-badge">Limited Offer</div>
+              <div className="promo-text">
+                <h4>Get ₹100 Cashback</h4>
+                <p>On your first palm payment</p>
               </div>
             </div>
-            <ChevronRight size={18} className="text-muted" />
+            <div className="promo-cta-arrow">
+              <ChevronRight size={16} strokeWidth={2} />
+            </div>
           </div>
 
           {/* RECENT TRANSACTIONS */}
           <div style={{ marginTop: "8px" }}>
             <div className="section-header-row">
-              <h3>Recent Transactions</h3>
+              <h3>Recent Activity</h3>
               <button className="btn-link" onClick={() => navigate("/transactions")}>
-                View all →
+                See All <ChevronRight size={14} strokeWidth={2} />
               </button>
             </div>
 
             {recentTransactions.length === 0 ? (
               <div
                 className="tx-compact-item empty"
-                onClick={() => navigate("/pay")}
+                onClick={() => navigate("/pay-with-palm")}
                 role="button"
                 tabIndex={0}
               >
                 <div className="tx-compact-left">
                   <div className="tx-avatar" style={{ background: "var(--bg-subtle)" }}>
-                    <Inbox size={18} className="text-muted" />
+                    <Inbox size={20} className="text-muted" />
                   </div>
                   <div className="tx-compact-info">
                     <h5>No transactions yet</h5>
@@ -244,11 +278,12 @@ export default function Dashboard() {
                 <ChevronRight size={16} className="text-muted" />
               </div>
             ) : (
-              recentTransactions.slice(0, 5).map((tx) => {
+              recentTransactions.slice(0, 4).map((tx) => {
                 const isTopUp = tx.type === "WALLET_TOPUP";
                 const isReceived = tx.type === "RECEIVED";
                 const isPos = tx.type === "POS_PAYMENT";
                 const isTransfer = tx.type === "TRANSFER";
+                const isCredit = isTopUp || isReceived;
 
                 let icon = <Fingerprint size={18} />;
                 let avatarBg = "var(--bg-subtle)";
@@ -256,30 +291,28 @@ export default function Dashboard() {
 
                 if (isTopUp) {
                   icon = <Plus size={18} />;
-                  avatarBg = "var(--color-accent-green)";
+                  avatarBg = "var(--color-success-bg)";
                   iconColor = "var(--color-success)";
                 } else if (isReceived) {
                   icon = <ArrowDownLeft size={18} />;
-                  avatarBg = "var(--color-accent-green)";
+                  avatarBg = "var(--color-success-bg)";
                   iconColor = "var(--color-success)";
                 } else if (isPos) {
                   icon = <Store size={18} />;
-                  avatarBg = "var(--accent-purple)";
-                  iconColor = "#9333ea";
+                  avatarBg = "var(--color-primary-gradient)";
+                  iconColor = "var(--text-on-primary)";
                 } else if (isTransfer) {
-                  icon = <ArrowUpRight size={18} />;
-                  avatarBg = "var(--color-accent-blue)";
-                  iconColor = "#0284c7";
+                  icon = <Send size={18} />;
+                  avatarBg = "var(--color-info-bg)";
+                  iconColor = "var(--color-info)";
                 }
 
                 const title = tx.recipientName || (
-                  isTopUp ? "Wallet Deposit" :
+                  isTopUp ? "Wallet Top-Up" :
                   isReceived ? "Money Received" :
-                  isPos ? "Store POS Terminal" :
+                  isPos ? "POS Terminal" :
                   "Palm Payment"
                 );
-
-                const isCredit = isTopUp || isReceived;
 
                 return (
                   <div
@@ -299,7 +332,6 @@ export default function Dashboard() {
                             day: "numeric",
                           })}
                           {tx.matchScore ? ` • ${tx.matchScore}% Match` : ""}
-                          {tx.authMethod ? ` • ${tx.authMethod}` : ""}
                         </span>
                       </div>
                     </div>
@@ -316,64 +348,65 @@ export default function Dashboard() {
               })
             )}
           </div>
-        </>
-      )}
 
-      {/* RECEIVE MONEY QR CODE MODAL */}
-      <ReceiveQRModal
-        isOpen={showReceiveQR}
-        onClose={() => setShowReceiveQR(false)}
-        user={user}
-      />
+          {/* RECEIVE MONEY QR MODAL */}
+          <ReceiveQRModal
+            isOpen={showReceiveQR}
+            onClose={() => setShowReceiveQR(false)}
+            user={user}
+          />
 
-      {/* TOP-UP MODAL */}
-      {showTopUp && (
-        <div className="modal-backdrop" onClick={() => setShowTopUp(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <div className="modal-icon-bubble">
-              <Plus size={24} />
-            </div>
-            <h3 style={{ fontSize: "18px", fontWeight: "800", marginBottom: "4px" }}>Add Money</h3>
-            <p style={{ color: "var(--text-muted)", fontSize: "13px", marginBottom: "16px" }}>
-              Add test funds to your Palm Pay digital wallet
-            </p>
+          {/* TOP-UP MODAL */}
+          {showTopUp && (
+            <div className="modal-backdrop" onClick={() => setShowTopUp(false)}>
+              <div className="modal-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+                <div className="modal-icon-bubble" style={{ background: "var(--color-success-bg)", color: "var(--color-success)" }}>
+                  <Plus size={24} />
+                </div>
+                <h3 style={{ fontSize: "18px", fontWeight: "800", marginBottom: "4px" }}>Add Money</h3>
+                <p style={{ color: "var(--text-muted)", fontSize: "13px", marginBottom: "18px" }}>
+                  Add funds to your Palm Pay wallet
+                </p>
 
-            <div className="quick-amount-selector">
-              {["500", "1000", "2000", "5000"].map((amt) => (
-                <button
-                  key={amt}
-                  type="button"
-                  className={`amount-pill-btn ${topUpAmount === amt ? "active" : ""}`}
-                  onClick={() => setTopUpAmount(amt)}
-                >
-                  ₹{amt}
-                </button>
-              ))}
-            </div>
+                <div className="quick-amount-selector">
+                  {["500", "1000", "2000", "5000"].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      className={`amount-pill-btn ${topUpAmount === amt ? "active" : ""}`}
+                      onClick={() => setTopUpAmount(amt)}
+                    >
+                      ₹{amt}
+                    </button>
+                  ))}
+                </div>
 
-            <form onSubmit={handleTopUpSubmit}>
-              <div style={{ marginBottom: "16px" }}>
-                <input
-                  type="number"
-                  min="1"
-                  value={topUpAmount}
-                  onChange={(e) => setTopUpAmount(e.target.value)}
-                  className="form-input"
-                  style={{ fontSize: "24px", textAlign: "center", fontWeight: "800" }}
-                  required
-                />
+                <form onSubmit={handleTopUpSubmit}>
+                  <div style={{ marginBottom: "18px" }}>
+                    <label className="input-label">Custom Amount (₹)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={topUpAmount}
+                      onChange={(e) => setTopUpAmount(e.target.value)}
+                      className="form-input"
+                      style={{ fontSize: "16px", fontWeight: "700", textAlign: "center" }}
+                      required
+                    />
+                  </div>
+
+                  <button className="btn-primary" type="submit" disabled={topUpLoading} style={{ marginBottom: "10px" }}>
+                    {topUpLoading ? "Adding Funds..." : `Add ₹${topUpAmount} to Wallet`}
+                  </button>
+
+                  <button type="button" className="btn-outline" onClick={() => setShowTopUp(false)} style={{ width: "100%" }}>
+                    Cancel
+                  </button>
+                </form>
               </div>
-
-              <button className="btn-primary" type="submit" disabled={topUpLoading} style={{ width: "100%", marginBottom: "10px" }}>
-                {topUpLoading ? "Adding Funds..." : `Add ₹${topUpAmount} to Wallet`}
-              </button>
-
-              <button type="button" className="btn-outline" onClick={() => setShowTopUp(false)} style={{ width: "100%" }}>
-                Cancel
-              </button>
-            </form>
-          </div>
-        </div>
+            </div>
+          )}
+        </>
       )}
     </MobileFrame>
   );

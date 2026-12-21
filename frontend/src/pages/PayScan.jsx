@@ -12,7 +12,8 @@ import {
   EyeOff,
   Sparkles,
   ShieldCheck,
-  ArrowRight
+  ArrowRight,
+  Zap,
 } from "lucide-react";
 import MobileFrame from "../components/MobileFrame";
 import Header from "../components/Header";
@@ -28,7 +29,7 @@ export default function PayScan() {
 
   const paymentData = location.state || {
     amount: 250,
-    recipientName: "Starbucks Coffee",
+    recipientName: "Merchant / Payee",
     recipientPhone: null,
   };
 
@@ -37,8 +38,7 @@ export default function PayScan() {
   const recipientPhone = paymentData.recipientPhone || null;
 
   // Biometric State Machine
-  // 'IDLE' | 'DETECTING' | 'PALM_DETECTED' | 'VERIFYING' | 'SUCCESS' | 'FAILED' | 'PIN'
-  const [stage, setStage] = useState("IDLE");
+  const [stage, setStage] = useState("IDLE"); // 'IDLE' | 'DETECTING' | 'PALM_DETECTED' | 'VERIFYING' | 'SUCCESS' | 'FAILED' | 'PIN'
   const [statusMessage, setStatusMessage] = useState("Place your palm over the camera");
   const [matchScore, setMatchScore] = useState(null);
   const [paymentResult, setPaymentResult] = useState(null);
@@ -81,17 +81,14 @@ export default function PayScan() {
     }
 
     try {
-      // 1. Detecting
       setStage("DETECTING");
       setStatusMessage("Looking for your palm...");
       await new Promise((r) => setTimeout(r, 400));
 
-      // 2. Palm detected
       setStage("PALM_DETECTED");
       setStatusMessage("Palm detected ✓");
       await new Promise((r) => setTimeout(r, 350));
 
-      // 3. Verifying against 1280-d stored template
       setStage("VERIFYING");
       setStatusMessage("Verifying biometric embedding...");
 
@@ -100,7 +97,6 @@ export default function PayScan() {
         image,
         recipientName,
         recipientPhone,
-        category: "Transfer",
       });
 
       if (response.data?.success) {
@@ -126,6 +122,11 @@ export default function PayScan() {
       triggerShake();
       setStage("FAILED");
       setStatusMessage("Biometric verification failed");
+
+      if (isPinChallenge) {
+        setPin("");
+        setStage("PIN");
+      }
     }
   };
 
@@ -146,7 +147,6 @@ export default function PayScan() {
         pin,
         recipientName,
         recipientPhone,
-        category: "Transfer",
       });
 
       if (response.data?.success) {
@@ -167,13 +167,9 @@ export default function PayScan() {
     return (
       <MobileFrame showBottomNav={false}>
         <div style={{ textAlign: "center", padding: "20px 0" }}>
-          <Header
-            title="Receipt"
-            subtitle="Payment Authorized"
-            showBack={false}
-          />
+          <Header title="Receipt" subtitle="Payment Authorized" showBack={false} />
 
-          <div style={{ width: "160px", margin: "10px auto 16px" }}>
+          <div style={{ width: "140px", margin: "10px auto 16px" }}>
             <SuccessVictoryIllustration />
           </div>
 
@@ -188,7 +184,6 @@ export default function PayScan() {
             Paid to <strong>{paymentResult?.recipientName || recipientName}</strong>
           </span>
 
-          {/* RECEIPT SUMMARY CARD */}
           <div className="enterprise-card-box" style={{ textAlign: "left", marginBottom: "20px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
               <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Authentication</span>
@@ -224,7 +219,6 @@ export default function PayScan() {
     );
   }
 
-  // SCANNER & VERIFICATION SCREEN
   return (
     <MobileFrame showBottomNav={false}>
       <Header
@@ -248,7 +242,7 @@ export default function PayScan() {
           {cameraError ? (
             <div className="camera-error-placeholder">
               <Camera size={36} />
-              <p>Camera access denied</p>
+              <p style={{ color: "var(--text-muted)" }}>Camera access denied</p>
               <button
                 className="btn-outline"
                 onClick={() => {
@@ -275,7 +269,6 @@ export default function PayScan() {
                 }}
               />
 
-              {/* HAND OUTLINE GUIDE OVERLAY */}
               <div style={{
                 position: "absolute",
                 inset: 0,
@@ -293,9 +286,8 @@ export default function PayScan() {
                 </svg>
               </div>
 
-              {/* LASER SCANNING BEAM */}
               {(stage === "DETECTING" || stage === "VERIFYING") && (
-                <div className="biometric-laser-line active" />
+                <div className="biometric-laser-line active"></div>
               )}
             </>
           )}
@@ -348,7 +340,6 @@ export default function PayScan() {
             </button>
           </div>
         ) : (
-          /* ON NO-MATCH / LOW CONFIDENCE FAIL */
           <div style={{ display: "flex", gap: "10px" }}>
             <button
               className="btn-primary"
@@ -375,69 +366,69 @@ export default function PayScan() {
             </button>
           </div>
         )}
-      </div>
 
-      {/* 4-DIGIT PIN CHALLENGE MODAL */}
-      {stage === "PIN" && (
-        <div className="modal-backdrop" onClick={() => setStage("IDLE")}>
-          <div className={`modal-card ${shakeError ? "shake-anim" : ""}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <div className="modal-icon-bubble">
-              <KeyRound size={26} />
-            </div>
-
-            <h3 style={{ fontSize: "18px", fontWeight: "800", marginBottom: "4px" }}>Enter 4-Digit PIN</h3>
-            <p style={{ color: "var(--text-muted)", fontSize: "13px", marginBottom: "16px" }}>
-              Authorize payment of <strong>{formatCurrency(amount)}</strong> to {recipientName}
-            </p>
-
-            {error && <div className="toast-inline-error">{error}</div>}
-
-            <form onSubmit={handlePinSubmit}>
-              <div className="pin-input-container">
-                <input
-                  type={showPin ? "text" : "password"}
-                  maxLength="4"
-                  autoFocus
-                  placeholder="••••"
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
-                  className="form-input pin-masked-input"
-                  required
-                />
-                <button
-                  type="button"
-                  className="pin-eye-toggle"
-                  onClick={() => setShowPin(!showPin)}
-                  aria-label={showPin ? "Hide PIN" : "Show PIN"}
-                >
-                  {showPin ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
+        {/* PIN CHALLENGE MODAL */}
+        {stage === "PIN" && (
+          <div className="modal-backdrop" onClick={() => setStage("IDLE")}>
+            <div className={`modal-card ${shakeError ? "shake-anim" : ""}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+              <div className="modal-icon-bubble">
+                <KeyRound size={26} />
               </div>
 
-              <button
-                className="btn-primary"
-                type="submit"
-                disabled={pin.length !== 4 || pinLoading}
-                style={{ width: "100%", marginBottom: "10px" }}
-              >
-                {pinLoading ? "Authorizing..." : `Confirm & Pay ${formatCurrency(amount)}`}
-              </button>
+              <h3 style={{ fontSize: "18px", fontWeight: "800", marginBottom: "4px" }}>Enter 4-Digit PIN</h3>
+              <p style={{ color: "var(--text-muted)", fontSize: "13px", marginBottom: "16px" }}>
+                Authorize payment of <strong>{formatCurrency(amount)}</strong> to {recipientName}
+              </p>
 
-              <button
-                type="button"
-                className="btn-outline"
-                onClick={() => {
-                  setError("");
-                  setStage("IDLE");
-                }}
-                style={{ width: "100%" }}
-              >
-                Cancel
-              </button>
-            </form>
+              {error && <div className="toast-inline-error">{error}</div>}
+
+              <form onSubmit={handlePinSubmit}>
+                <div className="pin-input-container">
+                  <input
+                    type={showPin ? "text" : "password"}
+                    maxLength="4"
+                    autoFocus
+                    placeholder="••••"
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+                    className="form-input pin-masked-input"
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="pin-eye-toggle"
+                    onClick={() => setShowPin(!showPin)}
+                    aria-label={showPin ? "Hide PIN" : "Show PIN"}
+                  >
+                    {showPin ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+
+                <button
+                  className="btn-primary"
+                  type="submit"
+                  disabled={pin.length !== 4 || pinLoading}
+                  style={{ width: "100%", marginBottom: "10px" }}
+                >
+                  {pinLoading ? "Authorizing..." : `Confirm & Pay ${formatCurrency(amount)}`}
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-outline"
+                  onClick={() => {
+                    setError("");
+                    setStage("IDLE");
+                  }}
+                  style={{ width: "100%" }}
+                >
+                  Cancel
+                </button>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </MobileFrame>
-  );
-}
+    );
+  }

@@ -7,7 +7,7 @@ import HelpDrawer from "./HelpDrawer";
 import ReceiveQRModal from "./ReceiveQRModal";
 
 export default function Header({
-  title = "EasyPay",
+  title = "Palm Pay",
   subtitle = "",
   showBack = false,
   backTo = "/dashboard",
@@ -78,8 +78,8 @@ export default function Header({
         <div className="header-right-col">
           {showMlHealth && (
             <div
-              className={`ml-health-pill ${mlHealth.online ? "online" : "offline"}`}
-              title={mlHealth.online ? "FastAPI MobileNetV2 Model Active" : "ML Inference Offline"}
+              className={`ml-health-pill ${mlHealth.online ? "" : "opacity-50"}`}
+              title={mlHealth.online ? "ML Service Online" : "ML Service Offline"}
             >
               <Activity size={12} />
               <span>{mlHealth.online ? "ML Online" : "ML Offline"}</span>

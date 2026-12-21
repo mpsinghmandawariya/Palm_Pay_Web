@@ -14,7 +14,7 @@ export default function BottomNav() {
         onClick={() => navigate("/dashboard")}
         aria-label="Dashboard Home"
       >
-        <Home size={20} className="nav-dock-icon" />
+        <Home size={22} className="nav-dock-icon" />
         <span className="nav-dock-label">Home</span>
       </button>
 
@@ -23,18 +23,18 @@ export default function BottomNav() {
         onClick={() => navigate("/transactions")}
         aria-label="Transactions Ledger"
       >
-        <ArrowLeftRight size={20} className="nav-dock-icon" />
+        <ArrowLeftRight size={22} className="nav-dock-icon" />
         <span className="nav-dock-label">History</span>
       </button>
 
       {/* FLOATING CENTER PALM PAY BUTTON */}
       <button
         className="nav-center-scan-btn"
-        onClick={() => navigate("/pay")}
+        onClick={() => navigate("/pay-with-palm")}
         title="Pay with Palm"
         aria-label="Pay with Palm"
       >
-        <Fingerprint size={26} strokeWidth={2.2} />
+        <Fingerprint size={24} strokeWidth={2.2} />
       </button>
 
       <button
@@ -42,7 +42,7 @@ export default function BottomNav() {
         onClick={() => navigate("/pos")}
         aria-label="Merchant POS Terminal"
       >
-        <Store size={20} className="nav-dock-icon" />
+        <Store size={22} className="nav-dock-icon" />
         <span className="nav-dock-label">POS</span>
       </button>
 
@@ -51,7 +51,7 @@ export default function BottomNav() {
         onClick={() => navigate("/profile")}
         aria-label="User Profile"
       >
-        <User size={20} className="nav-dock-icon" />
+        <User size={22} className="nav-dock-icon" />
         <span className="nav-dock-label">Profile</span>
       </button>
     </nav>
