@@ -16,7 +16,7 @@ const verificationAttemptSchema = new mongoose.Schema(
 
     outcome: {
       type: String,
-      enum: ["SUCCESS", "NO_PALM_DETECTED", "LOW_QUALITY", "NO_MATCH", "ERROR"],
+      enum: ["SUCCESS", "NO_PALM_DETECTED", "MULTIPLE_HANDS_DETECTED", "LOW_QUALITY", "LIVENESS_FAILED", "NO_MATCH", "ERROR"],
       required: true,
     },
 

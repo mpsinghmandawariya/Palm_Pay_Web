@@ -7,10 +7,17 @@ const getTransactions = asyncHandler(async (req, res) => {
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
   const skip = (page - 1) * limit;
 
-  const filter = { payerId: req.userId };
-  if (req.query.type) {
-    filter.type = req.query.type;
-  }
+  // Outgoing transfers/payments belong to payerId; incoming P2P ("RECEIVED") belong to recipientUserId
+  const ownershipFilter = {
+    $or: [
+      { payerId: req.userId, type: { $ne: "RECEIVED" } },
+      { recipientUserId: req.userId, type: "RECEIVED" },
+    ],
+  };
+
+  const filter = req.query.type
+    ? { $and: [ownershipFilter, { type: req.query.type }] }
+    : ownershipFilter;
 
   const [transactions, totalCount] = await Promise.all([
     Transaction.find(filter)
@@ -38,7 +45,10 @@ const getTransactionById = asyncHandler(async (req, res) => {
 
   const transaction = await Transaction.findOne({
     _id: id,
-    payerId: req.userId,
+    $or: [
+      { payerId: req.userId, type: { $ne: "RECEIVED" } },
+      { recipientUserId: req.userId, type: "RECEIVED" },
+    ],
   });
 
   if (!transaction) {

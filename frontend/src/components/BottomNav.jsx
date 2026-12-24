@@ -1,58 +1,52 @@
 import { useNavigate, useLocation } from "react-router-dom";
-import { Home, ArrowLeftRight, Fingerprint, Store, User } from "lucide-react";
+import { Home, ArrowLeftRight, Fingerprint, Users, User } from "lucide-react";
 
 export default function BottomNav() {
   const navigate = useNavigate();
   const location = useLocation();
-
   const currentPath = location.pathname;
 
   return (
-    <nav className="bottom-nav-dock" aria-label="Main Navigation">
+    <nav className="bottom-nav-dock" aria-label="Mobile Navigation">
       <button
         className={`nav-dock-btn ${currentPath === "/dashboard" ? "active" : ""}`}
         onClick={() => navigate("/dashboard")}
-        aria-label="Dashboard Home"
       >
-        <Home size={22} className="nav-dock-icon" />
-        <span className="nav-dock-label">Home</span>
+        <Home size={20} />
+        <span>Home</span>
       </button>
 
       <button
         className={`nav-dock-btn ${currentPath === "/transactions" ? "active" : ""}`}
         onClick={() => navigate("/transactions")}
-        aria-label="Transactions Ledger"
       >
-        <ArrowLeftRight size={22} className="nav-dock-icon" />
-        <span className="nav-dock-label">History</span>
+        <ArrowLeftRight size={20} />
+        <span>Passbook</span>
       </button>
 
-      {/* FLOATING CENTER PALM PAY BUTTON */}
       <button
         className="nav-center-scan-btn"
-        onClick={() => navigate("/pay-with-palm")}
+        onClick={() => navigate("/pay")}
         title="Pay with Palm"
         aria-label="Pay with Palm"
       >
-        <Fingerprint size={24} strokeWidth={2.2} />
+        <Fingerprint size={23} strokeWidth={2.2} />
       </button>
 
       <button
-        className={`nav-dock-btn ${currentPath.startsWith("/pos") ? "active" : ""}`}
-        onClick={() => navigate("/pos")}
-        aria-label="Merchant POS Terminal"
+        className={`nav-dock-btn ${currentPath === "/requests" ? "active" : ""}`}
+        onClick={() => navigate("/requests")}
       >
-        <Store size={22} className="nav-dock-icon" />
-        <span className="nav-dock-label">POS</span>
+        <Users size={20} />
+        <span>Split</span>
       </button>
 
       <button
         className={`nav-dock-btn ${currentPath === "/profile" ? "active" : ""}`}
         onClick={() => navigate("/profile")}
-        aria-label="User Profile"
       >
-        <User size={22} className="nav-dock-icon" />
-        <span className="nav-dock-label">Profile</span>
+        <User size={20} />
+        <span>Profile</span>
       </button>
     </nav>
   );

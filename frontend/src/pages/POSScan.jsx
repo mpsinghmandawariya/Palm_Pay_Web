@@ -1,21 +1,21 @@
-import { useRef, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useRef, useState, useEffect } from "react";
+import { useNavigate, useLocation, Navigate } from "react-router-dom";
 import Webcam from "react-webcam";
 import {
   Fingerprint,
-  CheckCircle2,
-  AlertCircle,
   Camera,
   RefreshCw,
   Sparkles,
   UserCheck,
   ShieldCheck,
-  CreditCard
+  Store,
 } from "lucide-react";
 import MobileFrame from "../components/MobileFrame";
 import Header from "../components/Header";
 import { useToast } from "../context/ToastContext";
 import API from "../services/api";
+
+const POS_SESSION_KEY = "palmPayPosSession";
 
 export default function POSScan() {
   const navigate = useNavigate();
@@ -23,19 +23,35 @@ export default function POSScan() {
   const toast = useToast();
   const webcamRef = useRef(null);
 
-  const session = location.state || {
-    sessionId: "demo-pos-session",
-    amount: 150,
-    merchantName: "Starbucks Coffee (Counter 1)",
-  };
+  const session = (() => {
+    if (location.state?.sessionId) {
+      return location.state;
+    }
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(POS_SESSION_KEY) || "null");
+      if (saved?.sessionId) return saved;
+    } catch {}
+    return null;
+  })();
+
+  useEffect(() => {
+    if (location.state?.sessionId) {
+      try {
+        sessionStorage.setItem(POS_SESSION_KEY, JSON.stringify(location.state));
+      } catch {}
+    }
+  }, [location.state]);
 
   const [stage, setStage] = useState("IDLE"); // 'IDLE' | 'DETECTING' | 'PALM_DETECTED' | 'IDENTIFYING' | 'IDENTIFIED'
-  const [statusMessage, setStatusMessage] = useState("Waiting for customer...");
+  const [statusMessage, setStatusMessage] = useState("Waiting for customer palm scan...");
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState(false);
   const [identifiedCustomer, setIdentifiedCustomer] = useState(null);
   const [authorizing, setAuthorizing] = useState(false);
   const [error, setError] = useState("");
+  const [expired, setExpired] = useState(false);
+
+  if (!session) return <Navigate to="/pos" replace />;
 
   const formatCurrency = (val) => {
     return new Intl.NumberFormat("en-IN", {
@@ -47,6 +63,7 @@ export default function POSScan() {
 
   const captureAndIdentify = async () => {
     setError("");
+    setExpired(false);
 
     if (!webcamRef.current) {
       setError("POS camera is initializing. Please wait...");
@@ -60,19 +77,16 @@ export default function POSScan() {
     }
 
     try {
-      // 1. Detecting
       setStage("DETECTING");
       setStatusMessage("Looking for customer's palm...");
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, 300));
 
-      // 2. Palm detected
       setStage("PALM_DETECTED");
-      setStatusMessage("Palm detected ✓");
-      await new Promise((r) => setTimeout(r, 350));
+      setStatusMessage("Palm ROI captured ✓");
+      await new Promise((r) => setTimeout(r, 240));
 
-      // 3. 1:N Biometric Identification Search
       setStage("IDENTIFYING");
-      setStatusMessage("Identifying customer (1:N search)...");
+      setStatusMessage("Running 1:N biometric vector search...");
 
       const response = await API.post("/pos/identify", {
         sessionId: session.sessionId,
@@ -88,14 +102,16 @@ export default function POSScan() {
         throw new Error(response.data?.message || "No matching customer found.");
       }
     } catch (err) {
-      console.error("POS identification error:", err);
       setStage("IDLE");
-      setStatusMessage("Waiting for customer...");
+      setStatusMessage("Waiting for customer palm scan...");
+      if (err.response?.status === 410 || err.response?.data?.code === "SESSION_EXPIRED") {
+        setExpired(true);
+      }
       setError(
         err.response?.data?.message ||
-        "Biometric identification failed. No matching palm profile found. Ensure palm is registered."
+          "No matching registered palm profile found. Ensure customer enrolled their palm first."
       );
-      toast.error("No matching customer found.");
+      toast.error("Identification unsuccessful");
     }
   };
 
@@ -110,15 +126,17 @@ export default function POSScan() {
       });
 
       if (response.data?.success) {
+        sessionStorage.removeItem(POS_SESSION_KEY);
+        const receiptState = {
+          receipt: response.data,
+          merchantName: session.merchantName,
+        };
+        sessionStorage.setItem("palmPayPosReceipt", JSON.stringify(receiptState));
         toast.success("✓ Payment authorized at POS terminal!");
-        navigate("/pos/receipt", {
-          state: {
-            receipt: response.data,
-            merchantName: session.merchantName,
-          },
-        });
+        navigate("/pos/receipt", { state: receiptState });
       }
     } catch (err) {
+      if (err.response?.status === 410) setExpired(true);
       setError(err.response?.data?.message || "Payment authorization failed");
       toast.error("Payment authorization failed");
     } finally {
@@ -127,38 +145,43 @@ export default function POSScan() {
   };
 
   return (
-    <MobileFrame showBottomNav={false}>
+    <MobileFrame showBottomNav={true}>
       <Header
-        title="POS Terminal Scanner"
-        subtitle={`Amount: ${formatCurrency(session.amount)}`}
+        title="POS Optical Scanner"
+        subtitle={`${session.merchantName} • Sale Amount: ${formatCurrency(session.amount)}`}
         showBack={true}
         backTo="/pos"
         showMlHealth={true}
       />
 
-      {stage !== "IDENTIFIED" ? (
-        <div style={{ textAlign: "center", padding: "8px 0 16px" }}>
-          <h2 style={{ fontSize: "18px", fontWeight: "800", marginBottom: "2px" }}>
-            👋 SCAN PALM
-          </h2>
-          <p style={{ color: "var(--text-muted)", fontSize: "13px", marginBottom: "14px" }}>
-            {statusMessage}
-          </p>
+      <div className="web-dashboard-grid">
+        {/* LEFT COLUMN: OPTICAL SCANNER */}
+        <div className="enterprise-card-box" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <h3 style={{ fontSize: "16px", fontWeight: "800" }}>Customer Palm Scanner (1:N)</h3>
+              <p style={{ fontSize: "12.5px", color: "var(--text-muted)" }}>{statusMessage}</p>
+            </div>
+            <div className="sensor-status-indicator" style={{ margin: 0 }}>
+              <span className={`status-dot ${cameraReady ? "green" : "gray"}`} />
+              <span>{cameraReady ? "Optical Sensor Live" : "Starting..."}</span>
+            </div>
+          </div>
 
-          {/* LIVE CAMERA SCANNER */}
-          <div className="palm-camera-frame">
+          <div className="web-biometric-stage">
             {cameraError ? (
               <div className="camera-error-placeholder">
-                <Camera size={36} />
-                <p>Camera access denied</p>
+                <Camera size={38} />
+                <p>Camera access required for POS optical scanning</p>
                 <button
                   className="btn-outline"
+                  style={{ width: "auto", padding: "8px 16px" }}
                   onClick={() => {
                     setCameraError(false);
                     setCameraReady(false);
                   }}
                 >
-                  <RefreshCw size={14} style={{ marginRight: "4px" }} /> Retry Camera
+                  <RefreshCw size={14} /> Retry Camera
                 </button>
               </div>
             ) : (
@@ -169,7 +192,6 @@ export default function POSScan() {
                   screenshotFormat="image/jpeg"
                   screenshotQuality={0.9}
                   mirrored={true}
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
                   onUserMedia={() => setCameraReady(true)}
                   onUserMediaError={() => {
                     setCameraError(true);
@@ -177,17 +199,8 @@ export default function POSScan() {
                   }}
                 />
 
-                {/* HAND OUTLINE GUIDE OVERLAY */}
-                <div style={{
-                  position: "absolute",
-                  inset: 0,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  pointerEvents: "none",
-                  opacity: 0.35,
-                }}>
-                  <svg width="150" height="150" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <div className="biometric-corner-reticle">
+                  <svg width="150" height="150" viewBox="0 0 24 24" fill="none" stroke="rgba(34, 211, 238, 0.48)" strokeWidth="1.3">
                     <path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0" />
                     <path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2" />
                     <path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8" />
@@ -195,109 +208,120 @@ export default function POSScan() {
                   </svg>
                 </div>
 
-                {/* LASER SCANNING BEAM */}
                 {(stage === "DETECTING" || stage === "IDENTIFYING") && (
                   <div className="biometric-laser-line active" />
                 )}
               </>
             )}
           </div>
+        </div>
 
-          <div style={{ margin: "14px 0 16px" }}>
-            {stage === "IDENTIFYING" || stage === "DETECTING" || stage === "PALM_DETECTED" ? (
-              <span className="badge-pill badge-neutral" style={{ padding: "6px 14px", fontSize: "13px" }}>
-                <Sparkles size={14} style={{ marginRight: "6px" }} /> {statusMessage}
-              </span>
-            ) : (
-              <div className="sensor-status-indicator">
-                <span className={`status-dot ${cameraReady ? "green" : "gray"}`} />
-                <span>{cameraReady ? "POS Optical Sensor Ready" : "Initializing Camera..."}</span>
+        {/* RIGHT COLUMN: SALE TICKET & MATCH RESULT */}
+        <div className="enterprise-card-box" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", paddingBottom: "12px", borderBottom: "1px solid var(--border-light)" }}>
+            <div className="icon-badge-round" style={{ background: "var(--accent-indigo)", color: "var(--color-primary)" }}>
+              <Store size={19} />
+            </div>
+            <div>
+              <h3 style={{ fontSize: "15px", fontWeight: "800" }}>POS Checkout Ticket</h3>
+              <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>{session.merchantName}</span>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+            <span className="text-muted" style={{ fontSize: "13px" }}>Amount Due</span>
+            <strong style={{ fontSize: "28px", color: "var(--color-primary)" }}>{formatCurrency(session.amount)}</strong>
+          </div>
+
+          {error && <div className="toast-inline-error" style={{ marginBottom: 0 }}>{error}</div>}
+
+          {stage === "IDENTIFIED" && identifiedCustomer ? (
+            <>
+              <div className="enterprise-card-box" style={{ background: "var(--color-success-bg)", borderColor: "rgba(5, 150, 105, 0.35)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "8px" }}>
+                  <UserCheck size={20} style={{ color: "var(--color-success)" }} />
+                  <strong style={{ fontSize: "15px", color: "var(--color-success)" }}>
+                    Customer Identified: {identifiedCustomer.customerName}
+                  </strong>
+                </div>
+                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                  <span className="badge-pill badge-success">
+                    {identifiedCustomer.matchScore}% 1:N Confidence
+                  </span>
+                  {identifiedCustomer.livenessScore != null && (
+                    <span className="badge-pill badge-success">
+                      Liveness {Math.round(identifiedCustomer.livenessScore * 100)}%
+                    </span>
+                  )}
+                  {identifiedCustomer.latencyMs != null && (
+                    <span className="badge-pill badge-neutral">{identifiedCustomer.latencyMs}ms</span>
+                  )}
+                </div>
               </div>
-            )}
-          </div>
 
-          {error && <div className="toast-inline-error">{error}</div>}
+              <button
+                className="btn-primary"
+                onClick={handleAuthorizePayment}
+                disabled={authorizing}
+              >
+                <ShieldCheck size={17} />
+                {authorizing ? "Authorizing..." : `Authorize & Debit ${formatCurrency(session.amount)}`}
+              </button>
 
-          <button
-            className="btn-primary"
-            onClick={captureAndIdentify}
-            disabled={!cameraReady || stage === "IDENTIFYING" || cameraError}
-            style={{ width: "100%", marginBottom: "10px" }}
-          >
-            <Fingerprint size={18} style={{ marginRight: "6px" }} />
-            {stage === "IDLE" ? "Scan Customer's Palm" : "Identifying Customer..."}
-          </button>
+              <button
+                className="btn-outline"
+                onClick={() => {
+                  setStage("IDLE");
+                  setIdentifiedCustomer(null);
+                }}
+                disabled={authorizing}
+              >
+                Re-scan Customer
+              </button>
+            </>
+          ) : (
+            <>
+              {(stage === "DETECTING" || stage === "PALM_DETECTED" || stage === "IDENTIFYING") && (
+                <span className="badge-pill badge-primary" style={{ justifyContent: "center", padding: "8px" }}>
+                  <Sparkles size={13} style={{ marginRight: "5px" }} /> {statusMessage}
+                </span>
+              )}
 
-          <button
-            className="btn-outline"
-            onClick={() => navigate("/pos")}
-            style={{ width: "100%" }}
-          >
-            Cancel POS Session
-          </button>
+              {expired ? (
+                <button
+                  className="btn-primary"
+                  onClick={() => {
+                    sessionStorage.removeItem(POS_SESSION_KEY);
+                    navigate("/pos");
+                  }}
+                >
+                  Session Expired — Start New POS Sale
+                </button>
+              ) : (
+                <button
+                  className="btn-primary"
+                  onClick={captureAndIdentify}
+                  disabled={!cameraReady || stage === "IDENTIFYING" || cameraError}
+                >
+                  <Fingerprint size={18} />
+                  {stage === "IDLE" ? "Scan Customer Palm" : "Identifying..."}
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="btn-outline"
+                onClick={() => {
+                  sessionStorage.removeItem(POS_SESSION_KEY);
+                  navigate("/pos");
+                }}
+              >
+                Cancel POS Session
+              </button>
+            </>
+          )}
         </div>
-      ) : (
-        /* CUSTOMER CONFIRMATION + AUTHORIZE SCREEN (SECTION 3.2) */
-        <div style={{ textAlign: "center", padding: "10px 0 20px" }}>
-          <div className="icon-badge-round" style={{ width: "64px", height: "64px", background: "var(--accent-green)", color: "var(--color-success)", margin: "0 auto 12px" }}>
-            <UserCheck size={34} />
-          </div>
-
-          <h2 style={{ fontSize: "20px", fontWeight: "800", marginBottom: "4px" }}>
-            Customer Identified
-          </h2>
-          <p style={{ color: "var(--text-muted)", fontSize: "13px", marginBottom: "20px" }}>
-            1:N Biometric Search Match Confirmed
-          </p>
-
-          <div className="enterprise-card-box" style={{ textAlign: "left", marginBottom: "20px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
-              <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Identified Customer</span>
-              <strong style={{ fontSize: "14px", color: "var(--text-primary)" }}>
-                {identifiedCustomer?.customerName}
-              </strong>
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
-              <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Match Confidence</span>
-              <span className="badge-pill badge-success" style={{ fontSize: "11px" }}>
-                {identifiedCustomer?.matchScore}% Match
-              </span>
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid var(--border-light)", paddingTop: "10px" }}>
-              <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Total Due</span>
-              <strong style={{ fontSize: "20px", color: "var(--text-primary)" }}>
-                {formatCurrency(session.amount)}
-              </strong>
-            </div>
-          </div>
-
-          {error && <div className="toast-inline-error">{error}</div>}
-
-          <button
-            className="btn-primary"
-            onClick={handleAuthorizePayment}
-            disabled={authorizing}
-            style={{ width: "100%", padding: "14px", marginBottom: "10px" }}
-          >
-            <ShieldCheck size={18} style={{ marginRight: "6px" }} />
-            {authorizing ? "Authorizing Payment..." : `Authorize Payment (${formatCurrency(session.amount)})`}
-          </button>
-
-          <button
-            className="btn-outline"
-            onClick={() => {
-              setStage("IDLE");
-              setIdentifiedCustomer(null);
-            }}
-            disabled={authorizing}
-            style={{ width: "100%" }}
-          >
-            Cancel / Re-scan
-          </button>
-        </div>
-      )}
+      </div>
     </MobileFrame>
   );
 }

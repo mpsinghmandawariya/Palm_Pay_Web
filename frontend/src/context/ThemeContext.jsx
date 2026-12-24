@@ -4,13 +4,20 @@ const ThemeContext = createContext();
 
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() => {
-    return localStorage.getItem("palmPayTheme") || "light";
+    try {
+      const saved = localStorage.getItem("palmPayMultiTheme");
+      return saved === "dark" ? "dark" : "light";
+    } catch {
+      return "light";
+    }
   });
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     document.body.setAttribute("data-theme", theme);
-    localStorage.setItem("palmPayTheme", theme);
+    try {
+      localStorage.setItem("palmPayMultiTheme", theme);
+    } catch {}
   }, [theme]);
 
   const toggleTheme = () => {

@@ -18,17 +18,22 @@ import {
   Camera,
   Edit2,
   Check,
+  Copy,
+  Sun,
+  Moon,
 } from "lucide-react";
 import MobileFrame from "../components/MobileFrame";
 import Header from "../components/Header";
 import ReceiveQRModal from "../components/ReceiveQRModal";
 import { SkeletonCard } from "../components/SkeletonLoader";
 import { useToast } from "../context/ToastContext";
+import { useTheme } from "../context/ThemeContext";
 import API from "../services/api";
 
 export default function Profile() {
   const navigate = useNavigate();
   const toast = useToast();
+  const { theme, setTheme } = useTheme();
   const fileInputRef = useRef(null);
 
   const [profile, setProfile] = useState(null);
@@ -162,9 +167,10 @@ export default function Profile() {
         backTo="/dashboard"
       />
 
-      <div style={{ padding: "12px 0" }}>
+      <div className="web-two-col">
+        <div>
         {/* USER AVATAR & HEADER */}
-        <div style={{ textAlign: "center", margin: "8px 0 20px" }}>
+        <div className="enterprise-card-box" style={{ textAlign: "center", marginBottom: "16px" }}>
           <div style={{ position: "relative", width: "88px", height: "88px", margin: "0 auto 12px" }}>
             {profile?.avatar ? (
               <img
@@ -236,6 +242,35 @@ export default function Profile() {
           <span style={{ color: "var(--text-muted)", fontSize: "13px", display: "block", marginTop: "4px" }}>
             {profile?.email} • {profile?.phone}
           </span>
+
+          {profile?.phone && (
+            <button
+              type="button"
+              onClick={() => {
+                const vpa = `palmpay.${profile.phone}@wallet`;
+                navigator.clipboard?.writeText(vpa).catch(() => {});
+                toast.success(`Copied Palm ID: ${vpa}`);
+              }}
+              style={{
+                marginTop: "10px",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                padding: "5px 12px",
+                borderRadius: "999px",
+                border: "1px solid var(--border-medium)",
+                background: "var(--bg-subtle)",
+                color: "var(--color-primary)",
+                fontSize: "12px",
+                fontWeight: "700",
+                fontFamily: "'JetBrains Mono', monospace",
+                cursor: "pointer",
+              }}
+            >
+              <span>palmpay.{profile.phone}@wallet</span>
+              <Copy size={12} />
+            </button>
+          )}
         </div>
 
         {/* MY QR CODE RECEIVE MONEY BANNER */}
@@ -244,7 +279,7 @@ export default function Profile() {
           onClick={() => setShowQRModal(true)}
           style={{
             cursor: "pointer",
-            marginBottom: "20px",
+            marginBottom: "16px",
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
@@ -268,11 +303,11 @@ export default function Profile() {
         </div>
 
         {/* STATUS CARDS */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "20px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
           {/* PALM ID STATUS */}
           <div className="tx-compact-item" style={{ cursor: "default" }}>
             <div className="tx-compact-left">
-              <div className="icon-badge-round" style={{ background: "var(--color-primary-gradient)" }}>
+              <div className="icon-badge-round" style={{ background: "var(--color-primary-gradient)", color: "#ffffff" }}>
                 <Fingerprint size={20} />
               </div>
               <div className="tx-compact-info">
@@ -320,6 +355,9 @@ export default function Profile() {
             </div>
           </div>
         </div>
+        </div>
+
+        <div className="enterprise-card-box">
 
         {/* PRIVACY & BIOMETRIC CONTROLS */}
         <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", display: "block", marginBottom: "10px", letterSpacing: "0.05em" }}>
@@ -369,7 +407,7 @@ export default function Profile() {
             onClick={() => navigate("/privacy")}
             style={{ width: "100%", justifyContent: "flex-start", padding: "12px 14px", gap: "10px", textAlign: "left" }}
           >
-            <Lock size={16} color="#0284c7" />
+            <Lock size={16} color="var(--color-info)" />
             <span style={{ flex: 1 }}>Biometric Privacy Policy (GDPR / BIPA)</span>
             <ChevronRight size={16} className="text-muted" />
           </button>
@@ -379,11 +417,66 @@ export default function Profile() {
             onClick={() => navigate("/terms")}
             style={{ width: "100%", justifyContent: "flex-start", padding: "12px 14px", gap: "10px", textAlign: "left" }}
           >
-            <FileText size={16} color="#9333ea" />
+            <FileText size={16} color="var(--color-primary)" />
             <span style={{ flex: 1 }}>Terms of Service & Demo Scope</span>
             <ChevronRight size={16} className="text-muted" />
           </button>
         </div>
+
+        {/* WEB THEME APPEARANCE */}
+        <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", display: "block", marginBottom: "10px", letterSpacing: "0.05em" }}>
+          Web Appearance Theme
+        </span>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "20px" }}>
+          <button
+            type="button"
+            className="btn-outline"
+            onClick={() => {
+              setTheme("light");
+              toast.success("Switched to Botanical Multi-Color Studio theme");
+            }}
+            style={{
+              padding: "10px 12px",
+              gap: "8px",
+              borderColor: theme === "light" ? "var(--color-primary)" : "var(--border-medium)",
+              background: theme === "light" ? "var(--accent-teal)" : "var(--bg-surface)",
+              color: theme === "light" ? "var(--color-primary)" : "var(--text-primary)",
+              fontWeight: "700",
+            }}
+          >
+            <Sun size={15} /> Multi-Color Studio
+          </button>
+          <button
+            type="button"
+            className="btn-outline"
+            onClick={() => {
+              setTheme("dark");
+              toast.success("Switched to Deep Spruce Night theme");
+            }}
+            style={{
+              padding: "10px 12px",
+              gap: "8px",
+              borderColor: theme === "dark" ? "var(--color-primary)" : "var(--border-medium)",
+              background: theme === "dark" ? "var(--accent-teal)" : "var(--bg-surface)",
+              color: theme === "dark" ? "var(--color-primary)" : "var(--text-primary)",
+              fontWeight: "700",
+            }}
+          >
+            <Moon size={15} /> Deep Spruce Night
+          </button>
+        </div>
+
+        {/* SECURITY & MERCHANT TOOLS */}
+        <button
+          className="btn-outline"
+          onClick={() => navigate("/security")}
+          style={{ width: "100%", justifyContent: "flex-start", padding: "12px 14px", gap: "10px", marginBottom: "10px", textAlign: "left" }}
+        >
+          <ShieldCheck size={16} color="var(--color-primary)" />
+          <span style={{ flex: 1 }}>Security Center (Change PIN & Password)</span>
+          <ChevronRight size={16} className="text-muted" />
+        </button>
 
         {/* PHASE 2 MERCHANT POS LINK */}
         <button
@@ -391,7 +484,7 @@ export default function Profile() {
           onClick={() => navigate("/pos")}
           style={{ width: "100%", justifyContent: "flex-start", padding: "12px 14px", gap: "10px", marginBottom: "10px", textAlign: "left" }}
         >
-          <Store size={16} color="#9333ea" />
+          <Store size={16} color="var(--color-primary)" />
           <span style={{ flex: 1 }}>Open Merchant POS Terminal (1:N Demo)</span>
           <ChevronRight size={16} className="text-muted" />
         </button>
@@ -400,10 +493,11 @@ export default function Profile() {
         <button
           className="btn-outline"
           onClick={handleLogout}
-          style={{ width: "100%", marginTop: "10px", color: "var(--text-muted)", border: "none" }}
+          style={{ width: "100%", marginTop: "10px", color: "var(--color-danger)", borderColor: "rgba(220,38,38,0.25)" }}
         >
           <LogOut size={16} style={{ marginRight: "6px" }} /> Log Out
         </button>
+        </div>
       </div>
 
       {/* RECEIVE MONEY QR CODE MODAL */}

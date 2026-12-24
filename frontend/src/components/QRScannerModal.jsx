@@ -1,16 +1,16 @@
 import { useState, useRef, useEffect } from "react";
 import Webcam from "react-webcam";
 import jsQR from "jsqr";
-import { Camera, Upload, X, RefreshCw, Sparkles, CheckCircle2, QrCode } from "lucide-react";
+import { Camera, Upload, X, QrCode } from "lucide-react";
 import { useToast } from "../context/ToastContext";
 
 export default function QRScannerModal({ isOpen, onClose, onScanSuccess }) {
   const toast = useToast();
   const webcamRef = useRef(null);
-  const canvasRef = useRef(document.createElement("canvas"));
+  const canvasRef = useRef(null);
   const [cameraError, setCameraError] = useState(false);
-  const [scanning, setScanning] = useState(true);
   const animationFrameId = useRef(null);
+  const lastInvalidToastAt = useRef(0);
 
   useEffect(() => {
     if (!isOpen) {
@@ -20,26 +20,32 @@ export default function QRScannerModal({ isOpen, onClose, onScanSuccess }) {
       return;
     }
 
-    setScanning(true);
     setCameraError(false);
+    let cancelled = false;
 
     const scanFrame = () => {
+      if (cancelled) return;
       if (webcamRef.current && webcamRef.current.video && webcamRef.current.video.readyState === 4) {
         const video = webcamRef.current.video;
-        const canvas = canvasRef.current;
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        if (video.videoWidth > 0 && video.videoHeight > 0) {
+          if (!canvasRef.current) {
+            canvasRef.current = document.createElement("canvas");
+          }
+          const canvas = canvasRef.current;
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          const ctx = canvas.getContext("2d", { willReadFrequently: true });
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const code = jsQR(imageData.data, imageData.width, imageData.height, {
-          inversionAttempts: "dontInvert",
-        });
+          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const code = jsQR(imageData.data, imageData.width, imageData.height, {
+            inversionAttempts: "attemptBoth",
+          });
 
-        if (code && code.data) {
-          handleQRCodeFound(code.data);
-          return;
+          if (code && code.data) {
+            const matched = handleQRCodeFound(code.data);
+            if (matched) return;
+          }
         }
       }
 
@@ -49,6 +55,7 @@ export default function QRScannerModal({ isOpen, onClose, onScanSuccess }) {
     animationFrameId.current = requestAnimationFrame(scanFrame);
 
     return () => {
+      cancelled = true;
       if (animationFrameId.current) {
         cancelAnimationFrame(animationFrameId.current);
       }
@@ -57,22 +64,30 @@ export default function QRScannerModal({ isOpen, onClose, onScanSuccess }) {
 
   const handleQRCodeFound = (dataString) => {
     try {
-      // 1. Try parsing JSON format
       if (dataString.startsWith("{")) {
         const parsed = JSON.parse(dataString);
+        if (parsed.type === "PALMPAY_MERCHANT" || parsed.merchantQrCode || parsed.businessName) {
+          toast.success("✓ Merchant QR Code scanned!");
+          onScanSuccess({
+            merchantName: parsed.businessName || parsed.name || "Merchant Store",
+            merchantQrCode: parsed.merchantQrCode || null,
+            amount: parsed.amount ? Number(parsed.amount) : null,
+          });
+          onClose();
+          return true;
+        }
         if (parsed.phone || parsed.recipientPhone) {
-          toast.success("✓ QR Code scanned successfully!");
+          toast.success("✓ QR Code scanned!");
           onScanSuccess({
             phone: parsed.phone || parsed.recipientPhone,
             name: parsed.name || parsed.recipientName || `User (${parsed.phone})`,
             amount: parsed.amount ? Number(parsed.amount) : null,
           });
           onClose();
-          return;
+          return true;
         }
       }
 
-      // 2. Try parsing URL/URI parameters (e.g. palmpay:// or upi:// or https://)
       if (dataString.includes("phone=") || dataString.includes("pa=")) {
         const urlParams = new URLSearchParams(dataString.split("?")[1] || dataString);
         const phone = urlParams.get("phone") || (urlParams.get("pa") || "").split("@")[0];
@@ -80,34 +95,42 @@ export default function QRScannerModal({ isOpen, onClose, onScanSuccess }) {
         const amount = urlParams.get("amount") || urlParams.get("am");
 
         if (phone) {
-          toast.success("✓ QR Code scanned successfully!");
+          toast.success("✓ QR Code scanned!");
           onScanSuccess({
             phone: phone.replace(/\D/g, "").slice(-10),
             name: decodeURIComponent(name),
             amount: amount ? Number(amount) : null,
           });
           onClose();
-          return;
+          return true;
         }
       }
 
-      // 3. Fallback to raw string if 10-digit number
       const digits = dataString.replace(/\D/g, "");
       if (digits.length === 10) {
-        toast.success("✓ QR Code scanned successfully!");
+        toast.success("✓ QR Code scanned!");
         onScanSuccess({
           phone: digits,
           name: `User (${digits})`,
           amount: null,
         });
         onClose();
-        return;
+        return true;
       }
 
-      toast.error("Unrecognized QR Code format. Please scan a valid Palm Pay QR.");
-    } catch (e) {
-      console.error("QR Parse error:", e);
-      toast.error("Invalid QR Code payload.");
+      const now = Date.now();
+      if (now - lastInvalidToastAt.current > 2000) {
+        lastInvalidToastAt.current = now;
+        toast.error("Unrecognized QR format. Please scan a Palm Pay QR.");
+      }
+      return false;
+    } catch {
+      const now = Date.now();
+      if (now - lastInvalidToastAt.current > 2000) {
+        lastInvalidToastAt.current = now;
+        toast.error("Invalid QR Code payload.");
+      }
+      return false;
     }
   };
 
@@ -119,13 +142,18 @@ export default function QRScannerModal({ isOpen, onClose, onScanSuccess }) {
     reader.onload = (event) => {
       const img = new Image();
       img.onload = () => {
+        if (!canvasRef.current) {
+          canvasRef.current = document.createElement("canvas");
+        }
         const canvas = canvasRef.current;
         canvas.width = img.width;
         canvas.height = img.height;
         const ctx = canvas.getContext("2d");
         ctx.drawImage(img, 0, 0, img.width, img.height);
         const imageData = ctx.getImageData(0, 0, img.width, img.height);
-        const code = jsQR(imageData.data, imageData.width, imageData.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height, {
+          inversionAttempts: "attemptBoth",
+        });
 
         if (code && code.data) {
           handleQRCodeFound(code.data);
@@ -148,11 +176,11 @@ export default function QRScannerModal({ isOpen, onClose, onScanSuccess }) {
         role="dialog"
         aria-modal="true"
         aria-label="Scan QR Code"
-        style={{ maxWidth: "360px", textAlign: "center" }}
+        style={{ maxWidth: "420px", textAlign: "center" }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <QrCode size={20} />
+            <QrCode size={20} style={{ color: "var(--color-primary)" }} />
             <span style={{ fontSize: "15px", fontWeight: "800" }}>Scan Payment QR</span>
           </div>
           <button className="btn-icon" onClick={onClose} aria-label="Close modal">
@@ -161,15 +189,14 @@ export default function QRScannerModal({ isOpen, onClose, onScanSuccess }) {
         </div>
 
         <p style={{ fontSize: "13px", color: "var(--text-muted)", marginBottom: "12px" }}>
-          Align the Palm Pay QR code within the frame
+          Align a Palm Pay QR inside the optical reticle or upload an image
         </p>
 
-        {/* SCANNER CAMERA BOX */}
-        <div className="palm-camera-frame" style={{ height: "220px", margin: "0 auto 14px", position: "relative" }}>
+        <div className="web-qr-frame" style={{ height: "240px", margin: "0 auto 14px", position: "relative" }}>
           {cameraError ? (
             <div className="camera-error-placeholder">
               <Camera size={36} />
-              <p>Camera access denied</p>
+              <p>Camera unavailable — upload a QR image below</p>
             </div>
           ) : (
             <>
@@ -182,15 +209,14 @@ export default function QRScannerModal({ isOpen, onClose, onScanSuccess }) {
                 onUserMediaError={() => setCameraError(true)}
               />
 
-              {/* SCANNER RETICLE OVERLAY */}
               <div
                 style={{
                   position: "absolute",
-                  inset: "20px",
-                  border: "2px solid var(--color-primary)",
-                  borderRadius: "12px",
+                  inset: "22px",
+                  border: "2px solid var(--color-cyan)",
+                  borderRadius: "14px",
                   pointerEvents: "none",
-                  boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.45)",
+                  boxShadow: "0 0 0 9999px rgba(6, 9, 19, 0.48)",
                 }}
               />
               <div className="biometric-laser-line active" />
@@ -198,11 +224,10 @@ export default function QRScannerModal({ isOpen, onClose, onScanSuccess }) {
           )}
         </div>
 
-        {/* UPLOAD FILE ALTERNATIVE */}
-        <div style={{ marginBottom: "14px" }}>
-          <label className="btn-outline" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", cursor: "pointer", width: "100%", padding: "10px" }}>
+        <div style={{ marginBottom: "10px" }}>
+          <label className="btn-outline" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", cursor: "pointer", padding: "10px" }}>
             <Upload size={15} />
-            <span>Upload QR Image from Gallery</span>
+            <span>Upload QR Image from Computer</span>
             <input
               type="file"
               accept="image/*"
@@ -212,7 +237,7 @@ export default function QRScannerModal({ isOpen, onClose, onScanSuccess }) {
           </label>
         </div>
 
-        <button type="button" className="btn-outline" onClick={onClose} style={{ width: "100%" }}>
+        <button type="button" className="btn-outline" onClick={onClose}>
           Cancel
         </button>
       </div>

@@ -41,8 +41,8 @@ export default function ReceiveQRModal({ isOpen, onClose, user }) {
       width: 260,
       margin: 2,
       color: {
-        dark: "#0f172a",
-        light: "#ffffff",
+        dark: "#183A1D",
+        light: "#FFFFFF",
       },
     })
       .then((url) => setQrUrl(url))
@@ -53,7 +53,8 @@ export default function ReceiveQRModal({ isOpen, onClose, user }) {
 
   const handleCopy = () => {
     const amt = Number(requestedAmount);
-    const link = `https://palmpay.internal/pay?phone=${phone}${amt > 0 ? `&amount=${amt}` : ""}`;
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://palmpay.internal";
+    const link = `${origin}/pay?phone=${phone}${amt > 0 ? `&amount=${amt}` : ""}`;
     navigator.clipboard.writeText(link);
     setCopied(true);
     toast.success("Payment link copied to clipboard!");

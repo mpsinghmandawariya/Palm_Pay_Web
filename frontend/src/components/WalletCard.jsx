@@ -18,14 +18,14 @@ export default function WalletCard({
   return (
     <div className="dashboard-balance-card">
       <div className="balance-top-row">
-        <div className="balance-greeting">
+        <div>
           <span className="balance-sub-label">Available Balance</span>
           <h2 className="balance-large-amount">{formattedBalance}</h2>
         </div>
 
         <div className="balance-user-badge">
           <span className="user-initial-bubble">
-            {userName?.charAt(0)?.toUpperCase() || "S"}
+            {userName?.charAt(0)?.toUpperCase() || "U"}
           </span>
           <span className="user-greeting-name">{userName?.split(" ")[0] || "User"}</span>
         </div>
@@ -44,6 +44,15 @@ export default function WalletCard({
       )}
 
       <div className="action-pill-bar">
+        {onPalmPay && (
+          <button className="action-pill-item hero" onClick={onPalmPay} aria-label="Pay with Contactless Palm Biometrics">
+            <div className="action-pill-icon">
+              <Fingerprint size={20} strokeWidth={2.2} />
+            </div>
+            <span>Palm Pay</span>
+          </button>
+        )}
+
         {onTopUp && (
           <button className="action-pill-item" onClick={onTopUp} aria-label="Top Up Wallet Balance">
             <div className="action-pill-icon">
@@ -68,15 +77,6 @@ export default function WalletCard({
               <ArrowUpRight size={18} />
             </div>
             <span>Withdraw</span>
-          </button>
-        )}
-
-        {onPalmPay && (
-          <button className="action-pill-item hero" onClick={onPalmPay} aria-label="Pay with Contactless Palm Biometrics">
-            <div className="action-pill-icon">
-              <Fingerprint size={20} strokeWidth={2.2} />
-            </div>
-            <span>Palm Pay</span>
           </button>
         )}
       </div>

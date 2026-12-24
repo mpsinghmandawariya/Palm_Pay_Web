@@ -1,13 +1,11 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Repeat, Plus, PauseCircle, PlayCircle, Clock, Calendar, CheckCircle2, Inbox } from "lucide-react";
+import { Repeat, Plus, PauseCircle, PlayCircle, Trash2, Zap } from "lucide-react";
 import MobileFrame from "../components/MobileFrame";
 import Header from "../components/Header";
 import { useToast } from "../context/ToastContext";
 import API from "../services/api";
 
 export default function AutoPayPage() {
-  const navigate = useNavigate();
   const toast = useToast();
 
   const [mandates, setMandates] = useState([]);
@@ -15,10 +13,11 @@ export default function AutoPayPage() {
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
   const [billerName, setBillerName] = useState("");
+  const [frequency, setFrequency] = useState("MONTHLY");
 
   const loadMandates = async () => {
     try {
-      const response = await API.get("/autopay");
+      const response = await API.get("/auto-pay");
       setMandates(response.data.mandates || []);
     } catch (err) {
       console.error(err);
@@ -33,8 +32,13 @@ export default function AutoPayPage() {
   const handleCreate = async (e) => {
     e.preventDefault();
     try {
-      await API.post("/autopay", { title, amount: Number(amount), billerName });
-      toast.success("✓ AutoPay mandate created successfully!");
+      await API.post("/auto-pay", {
+        title,
+        amount: Number(amount),
+        billerName,
+        frequency,
+      });
+      toast.success("✓ AutoPay mandate created!");
       setShowCreate(false);
       setTitle("");
       setAmount("");
@@ -48,11 +52,31 @@ export default function AutoPayPage() {
   const toggleStatus = async (id, currentStatus) => {
     const nextStatus = currentStatus === "ACTIVE" ? "PAUSED" : "ACTIVE";
     try {
-      await API.patch(`/autopay/${id}`, { status: nextStatus });
-      toast.success(`Mandate ${nextStatus === "ACTIVE" ? "resumed" : "paused"} successfully.`);
+      await API.patch(`/auto-pay/${id}`, { status: nextStatus });
+      toast.success(`Mandate ${nextStatus === "ACTIVE" ? "resumed" : "paused"}`);
+      loadMandates();
+    } catch {
+      toast.error("Failed to update mandate status");
+    }
+  };
+
+  const executeNow = async (mandate) => {
+    try {
+      await API.post(`/auto-pay/${mandate._id}/execute`);
+      toast.success(`✓ Paid ₹${mandate.amount} for ${mandate.billerName}`);
       loadMandates();
     } catch (err) {
-      toast.error("Failed to update mandate status");
+      toast.error(err.response?.data?.message || "Execution failed");
+    }
+  };
+
+  const deleteMandate = async (id) => {
+    try {
+      await API.delete(`/auto-pay/${id}`);
+      toast.info("AutoPay mandate cancelled");
+      loadMandates();
+    } catch {
+      toast.error("Failed to delete mandate");
     }
   };
 
@@ -65,26 +89,28 @@ export default function AutoPayPage() {
         backTo="/dashboard"
       />
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "14px 0 16px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "4px 0 14px" }}>
         <div>
-          <h3 style={{ fontSize: "15px", fontWeight: "700" }}>Scheduled Mandates</h3>
-          <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{mandates.length} active recurring mandates</span>
+          <h3 style={{ fontSize: "15px", fontWeight: "800" }}>Scheduled Mandates</h3>
+          <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+            {mandates.filter((m) => m.status === "ACTIVE").length} active recurring mandate(s)
+          </span>
         </div>
 
         <button
           className="btn-primary"
-          style={{ padding: "8px 14px", fontSize: "12px" }}
+          style={{ width: "auto", padding: "8px 14px", fontSize: "12px" }}
           onClick={() => setShowCreate(true)}
         >
-          <Plus size={14} style={{ marginRight: "4px" }} /> New Mandate
+          <Plus size={14} /> New Mandate
         </button>
       </div>
 
       {showCreate && (
-        <form onSubmit={handleCreate} className="enterprise-card-box" style={{ marginBottom: "16px" }}>
-          <h3 style={{ fontSize: "15px", fontWeight: "700", marginBottom: "12px" }}>Create AutoPay Mandate</h3>
-          <div style={{ marginBottom: "10px" }}>
-            <label className="input-label">Mandate Purpose / Title</label>
+        <form onSubmit={handleCreate} className="enterprise-card-box" style={{ marginBottom: "14px", display: "flex", flexDirection: "column", gap: "10px" }}>
+          <h3 style={{ fontSize: "15px", fontWeight: "800" }}>Create AutoPay Mandate</h3>
+          <div>
+            <label className="input-label">Mandate Title</label>
             <input
               type="text"
               placeholder="e.g. Monthly Fiber Broadband"
@@ -95,7 +121,7 @@ export default function AutoPayPage() {
             />
           </div>
 
-          <div style={{ marginBottom: "10px" }}>
+          <div>
             <label className="input-label">Biller Name</label>
             <input
               type="text"
@@ -107,50 +133,64 @@ export default function AutoPayPage() {
             />
           </div>
 
-          <div style={{ marginBottom: "14px" }}>
-            <label className="input-label">Monthly Debit Amount (₹)</label>
-            <input
-              type="number"
-              placeholder="899"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className="form-input"
-              required
-            />
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+            <div>
+              <label className="input-label">Debit Amount (₹)</label>
+              <input
+                type="number"
+                min="1"
+                placeholder="899"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="form-input"
+                required
+              />
+            </div>
+            <div>
+              <label className="input-label">Frequency</label>
+              <select
+                value={frequency}
+                onChange={(e) => setFrequency(e.target.value)}
+                className="form-input"
+              >
+                <option value="WEEKLY">Weekly</option>
+                <option value="MONTHLY">Monthly</option>
+                <option value="QUARTERLY">Quarterly</option>
+                <option value="DAILY">Daily</option>
+              </select>
+            </div>
           </div>
 
-          <button className="btn-primary" type="submit" style={{ width: "100%", marginBottom: "8px" }}>
-            Authorize & Save Mandate
-          </button>
-          <button type="button" className="btn-outline" onClick={() => setShowCreate(false)} style={{ width: "100%" }}>
-            Cancel
-          </button>
+          <button className="btn-primary" type="submit">Authorize & Save Mandate</button>
+          <button type="button" className="btn-outline" onClick={() => setShowCreate(false)}>Cancel</button>
         </form>
       )}
 
       {mandates.length === 0 ? (
-        <div className="empty-state-box" style={{ padding: "40px 10px" }}>
-          <Repeat size={36} className="text-muted" style={{ marginBottom: "8px" }} />
+        <div className="empty-state-box">
+          <Repeat size={36} className="text-muted" />
           <h4>No AutoPay mandates scheduled</h4>
-          <p style={{ color: "var(--text-muted)", fontSize: "13px", marginBottom: "14px" }}>
-            Automate your recurring electricity, mobile, and internet bills.
+          <p style={{ marginBottom: "14px" }}>
+            Automate recurring electricity, mobile, OTT, and broadband bills.
           </p>
-          <button className="btn-primary" onClick={() => setShowCreate(true)}>
+          <button className="btn-primary" style={{ width: "auto" }} onClick={() => setShowCreate(true)}>
             Schedule First Mandate
           </button>
         </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "14px", paddingBottom: "16px" }}>
           {mandates.map((m) => (
-            <div key={m._id} className="tx-compact-item" style={{ flexDirection: "column", alignItems: "flex-start", gap: "10px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", width: "100%", alignItems: "center" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <div className="icon-badge-round" style={{ width: "36px", height: "36px", background: "var(--accent-purple)", color: "#9333ea" }}>
+            <div key={m._id} className="enterprise-card-box" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <div className="icon-badge-round" style={{ background: "var(--accent-purple)", color: "var(--color-primary)" }}>
                     <Repeat size={16} />
                   </div>
                   <div>
                     <strong style={{ fontSize: "14px", display: "block" }}>{m.title}</strong>
-                    <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{m.billerName}</span>
+                    <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                      {m.billerName} • Next: {new Date(m.nextPaymentDate).toLocaleDateString("en-IN")}
+                    </span>
                   </div>
                 </div>
 
@@ -159,26 +199,39 @@ export default function AutoPayPage() {
                 </span>
               </div>
 
-              <div style={{ display: "flex", justifyContent: "space-between", width: "100%", alignItems: "center", borderTop: "1px solid var(--border-light)", paddingTop: "8px" }}>
-                <span style={{ fontSize: "13px", fontWeight: "700", color: "var(--text-primary)" }}>
-                  ₹{m.amount} / Monthly
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid var(--border-light)", paddingTop: "10px", gap: "6px", flexWrap: "wrap" }}>
+                <span style={{ fontSize: "14px", fontWeight: "800" }}>
+                  ₹{Number(m.amount).toLocaleString("en-IN")} / {m.frequency?.toLowerCase() || "monthly"}
                 </span>
 
-                <button
-                  className="btn-outline"
-                  style={{ padding: "4px 10px", fontSize: "11px", borderRadius: "8px" }}
-                  onClick={() => toggleStatus(m._id, m.status)}
-                >
-                  {m.status === "ACTIVE" ? (
-                    <>
-                      <PauseCircle size={12} style={{ marginRight: "4px" }} /> Pause
-                    </>
-                  ) : (
-                    <>
-                      <PlayCircle size={12} style={{ marginRight: "4px" }} /> Resume
-                    </>
+                <div style={{ display: "flex", gap: "6px" }}>
+                  {m.status === "ACTIVE" && (
+                    <button
+                      className="btn-primary"
+                      style={{ width: "auto", padding: "6px 10px", fontSize: "11px" }}
+                      onClick={() => executeNow(m)}
+                    >
+                      <Zap size={12} /> Pay Now
+                    </button>
                   )}
-                </button>
+
+                  <button
+                    className="btn-outline"
+                    style={{ width: "auto", padding: "6px 10px", fontSize: "11px" }}
+                    onClick={() => toggleStatus(m._id, m.status)}
+                  >
+                    {m.status === "ACTIVE" ? <><PauseCircle size={12} /> Pause</> : <><PlayCircle size={12} /> Resume</>}
+                  </button>
+
+                  <button
+                    className="btn-icon"
+                    style={{ width: "30px", height: "30px", color: "var(--color-danger)" }}
+                    onClick={() => deleteMandate(m._id)}
+                    aria-label="Delete mandate"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
               </div>
             </div>
           ))}

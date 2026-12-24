@@ -15,6 +15,24 @@ const merchantSchema = new mongoose.Schema(
       trim: true,
     },
 
+    category: {
+      type: String,
+      default: "Retail & Commerce",
+      trim: true,
+    },
+
+    merchantQrCode: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    settlementAccount: {
+      type: String,
+      default: "HDFC Bank (A/C **9821)",
+      trim: true,
+    },
+
     walletBalance: {
       type: Number,
       default: 0,

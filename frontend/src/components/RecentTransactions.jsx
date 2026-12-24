@@ -1,7 +1,9 @@
 import { useNavigate } from "react-router-dom";
-import { Plus, ArrowUpRight, Zap, Fingerprint, ChevronRight, Inbox } from "lucide-react";
+import { Plus, ArrowUpRight, Zap, Fingerprint, ChevronRight, Inbox, ArrowDownLeft, Gift } from "lucide-react";
 
-export default function RecentTransactions({ transactions = [], limit = 3 }) {
+const CREDIT_TYPES = new Set(["WALLET_TOPUP", "RECEIVED", "CASHBACK"]);
+
+export default function RecentTransactions({ transactions = [], limit = 4 }) {
   const navigate = useNavigate();
 
   const formatCurrency = (val) => {
@@ -26,7 +28,7 @@ export default function RecentTransactions({ transactions = [], limit = 3 }) {
       {displayList.length === 0 ? (
         <div
           className="tx-compact-item empty"
-          onClick={() => navigate("/pay-with-palm")}
+          onClick={() => navigate("/pay")}
           role="button"
           tabIndex={0}
         >
@@ -43,38 +45,38 @@ export default function RecentTransactions({ transactions = [], limit = 3 }) {
         </div>
       ) : (
         displayList.map((tx) => {
-          const isTopUp = tx.type === "WALLET_TOPUP";
-          const isWithdraw = tx.type === "WITHDRAWAL";
-          const isBill = tx.type === "BILL_PAYMENT";
-
+          const isCredit = CREDIT_TYPES.has(tx.type);
           let icon = <Fingerprint size={18} />;
-          let avatarBg = "var(--bg-subtle)";
-          let iconColor = "var(--text-primary)";
+          let avatarBg = "var(--accent-teal)";
+          let iconColor = "var(--color-primary)";
 
-          if (isTopUp) {
+          if (tx.type === "WALLET_TOPUP") {
             icon = <Plus size={18} />;
-            avatarBg = "var(--color-accent-green)";
+            avatarBg = "var(--color-success-bg)";
             iconColor = "var(--color-success)";
-          } else if (isWithdraw) {
+          } else if (tx.type === "RECEIVED") {
+            icon = <ArrowDownLeft size={18} />;
+            avatarBg = "var(--color-success-bg)";
+            iconColor = "var(--color-success)";
+          } else if (tx.type === "CASHBACK") {
+            icon = <Gift size={18} />;
+            avatarBg = "var(--accent-amber)";
+            iconColor = "var(--color-warning)";
+          } else if (tx.type === "WITHDRAWAL") {
             icon = <ArrowUpRight size={18} />;
-            avatarBg = "var(--color-accent-blue)";
-            iconColor = "#0284c7";
-          } else if (isBill) {
+            avatarBg = "var(--accent-purple)";
+            iconColor = "var(--color-primary)";
+          } else if (tx.type === "BILL_PAYMENT") {
             icon = <Zap size={18} />;
-            avatarBg = "var(--color-accent-pink)";
-            iconColor = "var(--color-accent-pink-dark)";
+            avatarBg = "var(--accent-blue)";
+            iconColor = "var(--color-info)";
           }
 
-          const title = tx.recipientName || (
-            isTopUp ? "Wallet Deposit" :
-            isWithdraw ? "Bank Withdrawal" :
-            isBill ? "Utility Bill Payment" :
-            "Palm Biometric Payment"
-          );
+          const title = tx.recipientName || "Palm Biometric Payment";
 
           return (
             <div
-              key={tx._id}
+              key={tx._id || tx.transactionId}
               className="tx-compact-item"
               onClick={() => navigate("/transactions")}
               role="button"
@@ -91,13 +93,17 @@ export default function RecentTransactions({ transactions = [], limit = 3 }) {
                       month: "short",
                       day: "numeric",
                       year: "numeric",
-                    })} • {tx.category || "Payment"}
+                    })}{" "}
+                    • {tx.category || "Payment"}
                   </span>
                 </div>
               </div>
 
-              <div className="tx-compact-amount" style={{ color: isTopUp ? "var(--color-success)" : "var(--text-primary)", fontWeight: "700" }}>
-                {isTopUp ? "+ " : "- "}
+              <div
+                className="tx-compact-amount"
+                style={{ color: isCredit ? "var(--color-success)" : "var(--text-primary)", fontWeight: "700" }}
+              >
+                {isCredit ? "+ " : "- "}
                 {formatCurrency(tx.amount)}
               </div>
             </div>

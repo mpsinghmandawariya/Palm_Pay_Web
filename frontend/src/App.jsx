@@ -13,6 +13,7 @@ import PrivacyPolicy from "./pages/PrivacyPolicy.jsx";
 import TermsOfService from "./pages/TermsOfService.jsx";
 import SecurityPage from "./pages/SecurityPage.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
+import ErrorBoundary from "./components/ErrorBoundary.jsx";
 
 // Phase 1 additional customer pages
 import BillsPage from "./pages/BillsPage.jsx";
@@ -20,8 +21,8 @@ import AutoPayPage from "./pages/AutoPayPage.jsx";
 import SavingsRewardsPage from "./pages/SavingsRewardsPage.jsx";
 import MerchantPage from "./pages/MerchantPage.jsx";
 import AdminPage from "./pages/AdminPage.jsx";
-import PayWithPalm from "./pages/PayWithPalm.jsx";
 import ReceiveMoney from "./pages/ReceiveMoney.jsx";
+import RequestsPage from "./pages/RequestsPage.jsx";
 
 // Phase 2 Merchant POS Pages
 import POSHome from "./pages/POSHome.jsx";
@@ -33,6 +34,7 @@ export default function App() {
     <ThemeProvider>
       <ToastProvider>
         <BrowserRouter>
+          <ErrorBoundary>
           <Routes>
             {/* PUBLIC AUTH ROUTES */}
             <Route path="/" element={<Login />} />
@@ -148,18 +150,18 @@ export default function App() {
               }
             />
             <Route
-              path="/pay-with-palm"
-              element={
-                <ProtectedRoute>
-                  <PayWithPalm />
-                </ProtectedRoute>
-              }
-            />
-            <Route
               path="/receive-money"
               element={
                 <ProtectedRoute>
                   <ReceiveMoney />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/requests"
+              element={
+                <ProtectedRoute>
+                  <RequestsPage />
                 </ProtectedRoute>
               }
             />
@@ -192,6 +194,7 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </ErrorBoundary>
         </BrowserRouter>
       </ToastProvider>
     </ThemeProvider>

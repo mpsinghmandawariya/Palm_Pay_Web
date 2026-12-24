@@ -28,13 +28,17 @@ async function postToML(endpoint, formData, requestId = null) {
       }
 
       if (response.status === 422) {
-        if (detail.toLowerCase().includes("no hand") || detail.toLowerCase().includes("no palm")) {
+        const lower = detail.toLowerCase();
+        if (lower.includes("no hand") || lower.includes("no palm")) {
           throw new AppError(detail, 422, "PALM_NOT_DETECTED");
         }
-        if (detail.toLowerCase().includes("multiple hands")) {
+        if (lower.includes("multiple hands")) {
           throw new AppError(detail, 422, "MULTIPLE_HANDS_DETECTED");
         }
-        if (detail.toLowerCase().includes("quality")) {
+        if (lower.includes("anti-spoof") || lower.includes("liveness")) {
+          throw new AppError(detail, 422, "LIVENESS_FAILED");
+        }
+        if (lower.includes("quality")) {
           throw new AppError(detail, 422, "LOW_QUALITY");
         }
         throw new AppError(detail, 422, "BIOMETRIC_REJECTED");
@@ -66,6 +70,26 @@ async function postToML(endpoint, formData, requestId = null) {
 }
 
 const mlService = {
+  async analyze(base64Image, requestId = null) {
+    const blob = base64ToBlob(base64Image);
+    const formData = new FormData();
+    formData.append("file", blob, "palm_analyze.jpg");
+
+    const result = await postToML("/analyze", formData, requestId);
+    return {
+      detected: Boolean(result.detected),
+      handCount: result.hand_count ?? 0,
+      handedness: result.handedness || "Unknown",
+      confidence: result.confidence ?? 0,
+      rotationDeg: result.rotation_deg ?? 0,
+      qualityScore: result.quality_score ?? 0,
+      livenessScore: result.liveness_score ?? 0,
+      ready: Boolean(result.ready),
+      hint: result.hint || "",
+      latencyMs: result.latency_ms ?? 0,
+    };
+  },
+
   async register(base64Image, requestId = null) {
     const blob = base64ToBlob(base64Image);
     const formData = new FormData();
@@ -75,7 +99,10 @@ const mlService = {
     return {
       embedding: result.embedding,
       qualityScore: result.quality_score,
+      qualityHint: result.quality_hint || "Optimal optical clarity",
       livenessScore: result.liveness_score,
+      handedness: result.handedness || "Unknown",
+      latencyMs: result.latency_ms ?? null,
     };
   },
 
@@ -90,7 +117,9 @@ const mlService = {
       verified: result.verified,
       score: result.score,
       qualityScore: result.quality_score,
+      qualityHint: result.quality_hint || "",
       livenessScore: result.liveness_score,
+      latencyMs: result.latency_ms ?? null,
     };
   },
 
@@ -104,7 +133,7 @@ const mlService = {
     }
 
     const result = await postToML("/identify", formData, requestId);
-    return result; // { match: { id, score } } or { match: null }
+    return result;
   },
 
   async checkHealth() {
@@ -118,7 +147,14 @@ const mlService = {
       });
       clearTimeout(timeoutId);
       if (response.ok) {
-        return { status: "ok" };
+        const data = await response.json().catch(() => ({}));
+        return {
+          status: "ok",
+          engine: data.engine || "mediapipe-palmcore-lbp-hog-gabor",
+          embeddingDim: data.embedding_dim || 1280,
+          verifyThreshold: data.verify_threshold ?? 0.65,
+          identifyThreshold: data.identify_threshold ?? 0.78,
+        };
       }
       return { status: "unreachable" };
     } catch {

@@ -1,8 +1,10 @@
 const PalmProfile = require("../models/PalmProfile");
 const User = require("../models/User");
 const VerificationAttempt = require("../models/VerificationAttempt");
+const AuditLog = require("../models/AuditLog");
 const mlService = require("../services/mlService");
 const asyncHandler = require("../utils/asyncHandler");
+const AppError = require("../utils/AppError");
 
 const recordConsent = asyncHandler(async (req, res) => {
   const user = await User.findByIdAndUpdate(
@@ -11,6 +13,13 @@ const recordConsent = asyncHandler(async (req, res) => {
     { new: true }
   );
 
+  await AuditLog.create({
+    userId: req.userId,
+    action: "BIOMETRIC_CONSENT",
+    details: "User granted explicit BIPA & GDPR biometric consent",
+    status: "SUCCESS",
+  });
+
   res.status(200).json({
     success: true,
     message: "Biometric consent recorded successfully",
@@ -18,11 +27,19 @@ const recordConsent = asyncHandler(async (req, res) => {
   });
 });
 
+const analyzePalm = asyncHandler(async (req, res) => {
+  const { image } = req.body;
+  const result = await mlService.analyze(image, req.requestId);
+  res.status(200).json({
+    success: true,
+    ...result,
+  });
+});
+
 const registerPalm = asyncHandler(async (req, res) => {
   const { image } = req.body;
   const requestId = req.requestId;
 
-  // Enforce explicit biometric consent (GDPR Art. 9 / BIPA) before enrollment
   const userForConsent = await User.findById(req.userId).select("consentGivenAt");
   if (!userForConsent || !userForConsent.consentGivenAt) {
     throw new AppError(
@@ -32,20 +49,29 @@ const registerPalm = asyncHandler(async (req, res) => {
     );
   }
 
-  // Step 1: Call ML Service (Zero raw image persistence - processed strictly in memory)
   let mlResult;
   try {
     mlResult = await mlService.register(image, requestId);
   } catch (err) {
+    const mappedOutcome =
+      err.code === "PALM_NOT_DETECTED"
+        ? "NO_PALM_DETECTED"
+        : err.code === "MULTIPLE_HANDS_DETECTED"
+        ? "MULTIPLE_HANDS_DETECTED"
+        : err.code === "LOW_QUALITY"
+        ? "LOW_QUALITY"
+        : err.code === "LIVENESS_FAILED"
+        ? "LIVENESS_FAILED"
+        : "ERROR";
+
     await VerificationAttempt.create({
       userId: req.userId,
       context: "REGISTER",
-      outcome: err.code === "PALM_NOT_DETECTED" ? "NO_PALM_DETECTED" : err.code === "LOW_QUALITY" ? "LOW_QUALITY" : "ERROR",
+      outcome: mappedOutcome,
     });
     throw err;
   }
 
-  // Step 2: Upsert PalmProfile (Privacy: Storing ONLY the 1280-d float vector)
   await PalmProfile.findOneAndUpdate(
     { userId: req.userId },
     {
@@ -58,24 +84,32 @@ const registerPalm = asyncHandler(async (req, res) => {
     { upsert: true, new: true, runValidators: true }
   );
 
-  // Step 3: Update User status and record consent timestamp if not already recorded
   await User.findByIdAndUpdate(req.userId, {
     palmRegistered: true,
-    $setOnInsert: { consentGivenAt: new Date() },
   });
 
-  // Step 4: Audit Verification Attempt
-  await VerificationAttempt.create({
-    userId: req.userId,
-    context: "REGISTER",
-    outcome: "SUCCESS",
-    score: mlResult.qualityScore,
-  });
+  await Promise.all([
+    VerificationAttempt.create({
+      userId: req.userId,
+      context: "REGISTER",
+      outcome: "SUCCESS",
+      score: mlResult.qualityScore,
+    }),
+    AuditLog.create({
+      userId: req.userId,
+      action: "PALM_ENROLLED",
+      details: `Enrolled 1280-d palm template (Quality: ${Math.round((mlResult.qualityScore || 0) * 100)}%, Liveness: ${Math.round((mlResult.livenessScore || 0) * 100)}%)`,
+      status: "SUCCESS",
+    }),
+  ]);
 
   res.status(201).json({
     success: true,
     qualityScore: mlResult.qualityScore,
+    qualityHint: mlResult.qualityHint,
     livenessScore: mlResult.livenessScore,
+    handedness: mlResult.handedness,
+    latencyMs: mlResult.latencyMs,
   });
 });
 
@@ -103,9 +137,14 @@ const getPalmStatus = asyncHandler(async (req, res) => {
 });
 
 const deletePalm = asyncHandler(async (req, res) => {
-  // Idempotent: Permanently deletes the PalmProfile document
   await PalmProfile.findOneAndDelete({ userId: req.userId });
   await User.findByIdAndUpdate(req.userId, { palmRegistered: false });
+  await AuditLog.create({
+    userId: req.userId,
+    action: "PALM_TEMPLATE_ERASED",
+    details: "Permanently deleted 1280-d palm biometric template (GDPR Art. 17)",
+    status: "SUCCESS",
+  });
 
   res.status(200).json({
     success: true,
@@ -115,6 +154,7 @@ const deletePalm = asyncHandler(async (req, res) => {
 
 module.exports = {
   recordConsent,
+  analyzePalm,
   registerPalm,
   getPalmStatus,
   deletePalm,

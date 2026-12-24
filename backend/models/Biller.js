@@ -6,7 +6,7 @@ const billerSchema = new mongoose.Schema(
     name: { type: String, required: true },
     category: {
       type: String,
-      enum: ["Mobile", "Electricity", "Water", "DTH", "Broadband", "FASTag", "Rent"],
+      enum: ["Mobile", "Electricity", "Water", "DTH", "Broadband", "FASTag", "Gas", "CreditCard", "Metro", "Rent"],
       required: true,
     },
     icon: { type: String, default: "⚡" },

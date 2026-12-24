@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
   User,
@@ -7,11 +7,11 @@ import {
   Coffee,
   Phone,
   CheckCircle2,
-  ShieldCheck,
-  Search,
   QrCode,
   Camera,
-  ArrowLeft,
+  AlertTriangle,
+  Wallet,
+  MessageSquare,
 } from "lucide-react";
 import MobileFrame from "../components/MobileFrame";
 import Header from "../components/Header";
@@ -21,59 +21,150 @@ import API from "../services/api";
 
 export default function PayAmount() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const toast = useToast();
 
   const [payMode, setPayMode] = useState("MOBILE"); // 'MOBILE' | 'MERCHANT'
   const [amount, setAmount] = useState("250");
-  const [mobileNumber, setMobileNumber] = useState("");
+  const [identifierInput, setIdentifierInput] = useState("");
   const [recipientName, setRecipientName] = useState("");
+  const [note, setNote] = useState("");
   const [lookupUser, setLookupUser] = useState(null);
+  const [searchMatches, setSearchMatches] = useState([]);
+  const [lookupAttempted, setLookupAttempted] = useState(false);
   const [lookupLoading, setLookupLoading] = useState(false);
   const [showQRScanner, setShowQRScanner] = useState(false);
+  const [walletBalance, setWalletBalance] = useState(null);
+  const [contacts, setContacts] = useState([]);
 
-  const quickRecipients = [
-    { name: "Starbucks Coffee", icon: <Coffee size={14} />, category: "Merchant" },
-    { name: "Rahul Sharma", icon: <User size={14} />, phone: "9876543210", category: "P2P" },
-    { name: "Palm Pay Store", icon: <Store size={14} />, category: "Merchant" },
-    { name: "Blue Tokai Roasters", icon: <Coffee size={14} />, category: "Merchant" },
+  const quickMerchants = [
+    { name: "Starbucks Coffee", icon: <Coffee size={14} /> },
+    { name: "Palm Pay Store", icon: <Store size={14} /> },
+    { name: "Blue Tokai Roasters", icon: <Coffee size={14} /> },
   ];
 
-  // Automatic Lookup when 10-digit phone is entered
   useEffect(() => {
-    const cleanPhone = mobileNumber.replace(/\D/g, "");
-    if (cleanPhone.length === 10) {
+    if (!location.state?.scannedPayee) {
+      sessionStorage.removeItem("palmPayCheckoutDraft");
+    }
+    API.get("/wallet")
+      .then((res) => setWalletBalance(res.data?.balance ?? null))
+      .catch(() => {});
+    API.get("/payment/recent-contacts")
+      .then((res) => setContacts(res.data?.contacts || []))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (location.state?.scannedPayee) {
+      handleQRScanSuccess(location.state.scannedPayee);
+    } else {
+      const qPhone = searchParams.get("phone");
+      const qAmount = searchParams.get("amount");
+      if (qPhone) {
+        setPayMode("MOBILE");
+        setIdentifierInput(qPhone);
+      }
+      if (qAmount && Number(qAmount) > 0) {
+        setAmount(String(qAmount));
+      }
+    }
+  }, [location.state, searchParams]);
+
+  const extractTenDigits = (raw = "") => {
+    const prefix = raw.includes("@") ? raw.split("@")[0] : raw;
+    const digits = prefix.replace(/\D/g, "");
+    return digits.length >= 10 ? digits.slice(-10) : digits;
+  };
+
+  const evaluateValidRecipientInput = (raw = "") => {
+    const trimmed = raw.trim();
+    if (!trimmed) return { valid: false, label: "" };
+    const ten = extractTenDigits(trimmed);
+    const hasOnlyDigitsOrPhonePunct = /^[\d\s+\-().]+$/.test(trimmed);
+    if (ten.length === 10) {
+      return { valid: true, phone: ten, kind: "Mobile Number", label: `+91 ${ten}` };
+    }
+    if (hasOnlyDigitsOrPhonePunct) {
+      return { valid: false, label: "Enter all 10 mobile digits" };
+    }
+    if (/^[^\s@]{2,}@[^\s@]{2,}$/.test(trimmed)) {
+      return { valid: true, phone: null, kind: "UPI / VPA", label: trimmed };
+    }
+    if (trimmed.length >= 2 && /[a-zA-Z]/.test(trimmed)) {
+      return { valid: true, phone: null, kind: "Payee Name", label: trimmed };
+    }
+    return { valid: false, label: "Enter a valid 10-digit mobile, VPA, or name" };
+  };
+
+  const currentUserPhone = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("palmPayUser") || "{}")?.phone || "";
+    } catch {
+      return "";
+    }
+  })();
+
+  useEffect(() => {
+    const query = identifierInput.trim();
+    const cleanDigits = extractTenDigits(query);
+
+    if (cleanDigits.length === 10) {
       setLookupLoading(true);
-      API.get(`/payment/lookup/${cleanPhone}`)
+      setLookupAttempted(true);
+      setSearchMatches([]);
+      API.get(`/payment/lookup/${encodeURIComponent(query)}`)
         .then((res) => {
           if (res.data?.success && res.data.user) {
             setLookupUser(res.data.user);
             setRecipientName(res.data.user.name);
           } else {
             setLookupUser(null);
-            setRecipientName(`User (${cleanPhone})`);
           }
         })
-        .catch(() => {
-          setLookupUser(null);
-          setRecipientName(`User (${cleanPhone})`);
-        })
+        .catch(() => setLookupUser(null))
         .finally(() => setLookupLoading(false));
-    } else {
-      setLookupUser(null);
+      return;
     }
-  }, [mobileNumber]);
+
+    setLookupUser(null);
+    if (query.length >= 2 && payMode === "MOBILE") {
+      setLookupLoading(true);
+      setLookupAttempted(false);
+      const timer = setTimeout(() => {
+        API.get(`/payment/search-users?q=${encodeURIComponent(query)}`)
+          .then((res) => {
+            const list = res.data?.users || [];
+            setSearchMatches(list);
+            setLookupAttempted(true);
+          })
+          .catch(() => {
+            setSearchMatches([]);
+            setLookupAttempted(true);
+          })
+          .finally(() => setLookupLoading(false));
+      }, 200);
+      return () => clearTimeout(timer);
+    }
+
+    setSearchMatches([]);
+    setLookupAttempted(false);
+    setLookupLoading(false);
+  }, [identifierInput, payMode]);
 
   const handleQRScanSuccess = (scanData) => {
-    if (scanData.phone) {
+    if (scanData.merchantName) {
+      setPayMode("MERCHANT");
+      setRecipientName(scanData.merchantName);
+      if (scanData.amount && scanData.amount > 0) setAmount(String(scanData.amount));
+      toast.success(`Loaded merchant ${scanData.merchantName}`);
+    } else if (scanData.phone) {
       setPayMode("MOBILE");
-      setMobileNumber(scanData.phone);
-      if (scanData.name) {
-        setRecipientName(scanData.name);
-      }
-      if (scanData.amount && scanData.amount > 0) {
-        setAmount(String(scanData.amount));
-      }
-      toast.success(`Scanned payment details for ${scanData.name || scanData.phone}!`);
+      setIdentifierInput(scanData.phone);
+      if (scanData.name) setRecipientName(scanData.name);
+      if (scanData.amount && scanData.amount > 0) setAmount(String(scanData.amount));
+      toast.success(`Loaded payee ${scanData.name || scanData.phone}`);
     }
   };
 
@@ -85,22 +176,39 @@ export default function PayAmount() {
       return;
     }
 
+    if (walletBalance !== null && numAmount > walletBalance) {
+      toast.error(`Insufficient balance (Available: ₹${walletBalance.toLocaleString("en-IN")})`);
+      return;
+    }
+
     let finalRecipient = recipientName.trim();
     let finalPhone = null;
 
     if (payMode === "MOBILE") {
-      const cleanPhone = mobileNumber.replace(/\D/g, "");
-      if (cleanPhone.length !== 10) {
-        toast.error("Please enter a valid 10-digit mobile number");
-        return;
+      const targetUser = lookupUser || (searchMatches.length === 1 ? searchMatches[0] : null);
+      if (targetUser) {
+        finalPhone = targetUser.phone;
+        finalRecipient = `${targetUser.name} (${targetUser.phone})`;
+      } else {
+        const parsed = evaluateValidRecipientInput(identifierInput);
+        if (!parsed.valid) {
+          toast.error(parsed.label || "Enter a valid 10-digit mobile number, VPA, or payee name");
+          return;
+        }
+        if (parsed.phone && currentUserPhone && parsed.phone === currentUserPhone) {
+          toast.error("You cannot send money to your own mobile number");
+          return;
+        }
+        finalPhone = parsed.phone || null;
+        finalRecipient = parsed.phone
+          ? recipientName.trim()
+            ? `${recipientName.trim()} (${parsed.phone})`
+            : parsed.phone
+          : parsed.label;
       }
-      finalPhone = cleanPhone;
-      finalRecipient = lookupUser ? `${lookupUser.name} (${cleanPhone})` : `Mobile: ${cleanPhone}`;
-    } else {
-      if (!finalRecipient) {
-        toast.error("Please enter a merchant or payee name");
-        return;
-      }
+    } else if (!finalRecipient) {
+      toast.error("Please enter a merchant or payee name");
+      return;
     }
 
     navigate("/pay/scan", {
@@ -108,15 +216,20 @@ export default function PayAmount() {
         amount: numAmount,
         recipientName: finalRecipient,
         recipientPhone: finalPhone,
+        category: payMode === "MOBILE" ? "Transfer" : "Retail",
+        note: note.trim(),
       },
     });
   };
 
+  const numericAmount = Number(amount || 0);
+  const isInsufficient = walletBalance !== null && numericAmount > walletBalance;
+
   return (
-    <MobileFrame showBottomNav={false}>
+    <MobileFrame showBottomNav={true}>
       <Header
-        title="Pay with Palm"
-        subtitle="Step 1 of 2: Enter Amount & Payee"
+        title="Pay & Transfer"
+        subtitle="Send to mobile, Palm Pay VPA, QR code, or Merchant"
         showBack={true}
         backTo="/dashboard"
         rightActions={
@@ -126,217 +239,375 @@ export default function PayAmount() {
             aria-label="Scan QR Code"
             title="Scan Payment QR"
           >
-            <Camera size={18} />
+            <Camera size={17} />
           </button>
         }
       />
 
-      {/* QUICK SCAN QR BANNER */}
-      <div
-        className="enterprise-card-box"
-        onClick={() => setShowQRScanner(true)}
-        style={{
-          cursor: "pointer",
-          margin: "8px 0 10px",
-          padding: "10px 14px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          background: "var(--color-info-bg)",
-          borderColor: "rgba(6, 182, 214, 0.3)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <div className="icon-badge-round" style={{ width: "34px", height: "34px", background: "var(--color-info)", color: "#ffffff" }}>
-            <QrCode size={16} />
-          </div>
-          <div>
-            <strong style={{ fontSize: "13px", display: "block", color: "var(--color-info)" }}>Scan QR Code</strong>
-            <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>Scan Palm Pay QR to auto-fill</span>
-          </div>
-        </div>
-        <ArrowRight size={16} className="text-muted" />
+      <div className="checkout-stepper" aria-label="Payment progress">
+        <span className="checkout-step active">1. Amount & Payee</span>
+        <span className="checkout-step">2. Palm Scan / PIN</span>
+        <span className="checkout-step">3. Receipt</span>
       </div>
 
-      {/* PAY MODE SELECTOR TABS */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", margin: "4px 0 12px" }}>
-        <button
-          type="button"
-          className={`pill-tab ${payMode === "MOBILE" ? "active" : ""}`}
-          onClick={() => {
-            setPayMode("MOBILE");
-            setRecipientName("");
-          }}
-          style={{ justifyContent: "center", padding: "10px", fontWeight: "700" }}
-        >
-          <Phone size={15} style={{ marginRight: "6px" }} /> Pay by Mobile
-        </button>
-
-        <button
-          type="button"
-          className={`pill-tab ${payMode === "MERCHANT" ? "active" : ""}`}
-          onClick={() => {
-            setPayMode("MERCHANT");
-            setRecipientName("Starbucks Coffee");
-          }}
-          style={{ justifyContent: "center", padding: "10px", fontWeight: "700" }}
-        >
-          <Store size={15} style={{ marginRight: "6px" }} /> Pay Merchant
-        </button>
-      </div>
-
-      <form onSubmit={handleContinue} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-        {/* AMOUNT ENTRY CARD */}
-        <div className="enterprise-card-box" style={{ textAlign: "center", padding: "18px 16px" }}>
-          <span style={{ fontSize: "12px", color: "var(--text-muted)", textTransform: "uppercase", fontWeight: "700" }}>
-            Payment Amount
-          </span>
-          <div style={{ display: "flex", justifyContent: "center", alignItems: "center", margin: "6px 0" }}>
-            <span style={{ fontSize: "32px", fontWeight: "800", color: "var(--text-muted)", marginRight: "4px" }}>₹</span>
-            <input
-              type="number"
-              min="1"
-              step="any"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className="form-input"
-              style={{
-                fontSize: "36px",
-                fontWeight: "800",
-                textAlign: "center",
-                width: "200px",
-                padding: "4px 8px",
-                border: "none",
-                background: "transparent",
+      <div className="web-two-col">
+        {/* LEFT COLUMN: FORM */}
+        <form onSubmit={handleContinue} className="enterprise-card-box" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+            <button
+              type="button"
+              className={`pill-tab ${payMode === "MOBILE" ? "active" : ""}`}
+              onClick={() => {
+                setPayMode("MOBILE");
+                setRecipientName("");
               }}
-              required
-              autoFocus
-            />
+              style={{ justifyContent: "center", padding: "10px" }}
+            >
+              <Phone size={15} /> Mobile / VPA
+            </button>
+
+            <button
+              type="button"
+              className={`pill-tab ${payMode === "MERCHANT" ? "active" : ""}`}
+              onClick={() => {
+                setPayMode("MERCHANT");
+                setRecipientName("Starbucks Coffee");
+              }}
+              style={{ justifyContent: "center", padding: "10px" }}
+            >
+              <Store size={15} /> Merchant
+            </button>
           </div>
 
-          <div className="quick-amount-selector" style={{ margin: "6px 0 0" }}>
-            {["100", "250", "500", "1000"].map((amt) => (
-              <button
-                key={amt}
-                type="button"
-                className={`amount-pill-btn ${amount === amt ? "active" : ""}`}
-                onClick={() => setAmount(amt)}
-              >
-                ₹{amt}
-              </button>
-            ))}
-          </div>
-        </div>
+          <div className="enterprise-card-box" style={{ textAlign: "center", padding: "16px", background: "var(--bg-subtle)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+              <span style={{ fontSize: "11px", color: "var(--text-muted)", textTransform: "uppercase", fontWeight: "700" }}>
+                Amount (INR)
+              </span>
+              {walletBalance !== null && (
+                <span style={{ fontSize: "11.5px", color: isInsufficient ? "var(--color-danger)" : "var(--text-muted)", fontWeight: "700", display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                  <Wallet size={12} /> Wallet: ₹{walletBalance.toLocaleString("en-IN")}
+                </span>
+              )}
+            </div>
 
-        {/* RECIPIENT INPUT ACCORDING TO PAY MODE */}
-        {payMode === "MOBILE" ? (
-          <div>
-            <label className="input-label">Recipient Mobile Number</label>
-            <div className="input-with-icon">
-              <Phone size={16} className="input-leading-icon" />
+            <div style={{ display: "flex", justifyContent: "center", alignItems: "center", margin: "4px 0" }}>
+              <span style={{ fontSize: "30px", fontWeight: "800", color: "var(--text-muted)", marginRight: "4px" }}>₹</span>
               <input
-                type="tel"
-                maxLength="10"
-                placeholder="e.g. 9876543210"
-                value={mobileNumber}
-                onChange={(e) => setMobileNumber(e.target.value)}
+                type="number"
+                min="1"
+                step="any"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
                 className="form-input"
-                style={{ paddingLeft: "42px" }}
+                style={{
+                  fontSize: "36px",
+                  fontWeight: "800",
+                  textAlign: "center",
+                  width: "210px",
+                  padding: "4px 8px",
+                  border: "none",
+                  background: "transparent",
+                  boxShadow: "none",
+                }}
                 required
+                autoFocus
               />
             </div>
 
-            {/* LIVE VERIFIED RECIPIENT CARD */}
-            {lookupLoading ? (
-              <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "6px" }}>
-                Verifying account...
+            <div className="quick-amount-selector" style={{ margin: "6px 0 0" }}>
+              {["100", "250", "500", "1000", "2000"].map((amt) => (
+                <button
+                  key={amt}
+                  type="button"
+                  className={`amount-pill-btn ${amount === amt ? "active" : ""}`}
+                  onClick={() => setAmount(amt)}
+                >
+                  ₹{amt}
+                </button>
+              ))}
+            </div>
+
+            {isInsufficient && (
+              <div className="toast-inline-error" style={{ marginTop: "10px", marginBottom: 0 }}>
+                Insufficient wallet balance.
               </div>
-            ) : lookupUser ? (
-              <div
-                className="enterprise-card-box"
-                style={{
-                  background: "var(--color-success-bg)",
-                  borderColor: "rgba(16, 185, 129, 0.3)",
-                  padding: "8px 12px",
-                  marginTop: "8px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "8px",
-                }}
-              >
-                <CheckCircle2 size={16} color="var(--color-success)" />
-                <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--color-success)" }}>
-                  Verified Account: {lookupUser.name}
-                </span>
-              </div>
-            ) : null}
+            )}
           </div>
-        ) : (
+
+          {payMode === "MOBILE" ? (
+            <div>
+              <label className="input-label">Recipient Name, Mobile Number, Email or VPA</label>
+              <div className="input-with-icon">
+                <Phone size={16} className="input-leading-icon" />
+                <input
+                  type="text"
+                  placeholder="Search name, 9876543210, email, or VPA..."
+                  value={identifierInput}
+                  onChange={(e) => setIdentifierInput(e.target.value)}
+                  className="form-input"
+                  style={{ paddingLeft: "42px" }}
+                  required
+                />
+              </div>
+
+              {lookupLoading ? (
+                <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "6px" }}>
+                  Searching valid registered users...
+                </div>
+              ) : lookupUser ? (
+                <div
+                  className="enterprise-card-box"
+                  style={{
+                    background: "var(--color-success-bg)",
+                    borderColor: "rgba(5, 150, 105, 0.35)",
+                    padding: "10px 12px",
+                    marginTop: "8px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    {lookupUser.avatar ? (
+                      <img src={lookupUser.avatar} alt={lookupUser.name} style={{ width: "28px", height: "28px", borderRadius: "50%", objectFit: "cover" }} />
+                    ) : (
+                      <User size={16} color="var(--color-success)" />
+                    )}
+                    <div>
+                      <strong style={{ fontSize: "13px", color: "var(--color-success)", display: "block" }}>
+                        {lookupUser.name} <span style={{ fontSize: "11px", fontWeight: "700" }}>• Valid User</span>
+                      </strong>
+                      <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{lookupUser.phone} • {lookupUser.vpa}</span>
+                    </div>
+                  </div>
+                  <CheckCircle2 size={18} color="var(--color-success)" />
+                </div>
+              ) : searchMatches.length > 0 ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginTop: "8px" }}>
+                  {searchMatches.map((u) => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      className="enterprise-card-box"
+                      style={{
+                        padding: "9px 12px",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        cursor: "pointer",
+                        textAlign: "left",
+                      }}
+                      onClick={() => {
+                        setIdentifierInput(u.phone);
+                        setLookupUser(u);
+                        setRecipientName(u.name);
+                        setSearchMatches([]);
+                      }}
+                    >
+                      <div>
+                        <strong style={{ fontSize: "13px", display: "block", color: "var(--text-primary)" }}>
+                          {u.name}
+                        </strong>
+                        <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                          {u.phone}{u.email ? ` • ${u.email}` : ""}
+                        </span>
+                      </div>
+                      <span className="badge-pill badge-success" style={{ fontSize: "10.5px" }}>
+                        Valid User ✓
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : lookupAttempted ? (
+                (() => {
+                  const parsed = evaluateValidRecipientInput(identifierInput);
+                  if (parsed.phone && currentUserPhone && parsed.phone === currentUserPhone) {
+                    return (
+                      <div
+                        className="enterprise-card-box"
+                        style={{
+                          background: "var(--color-danger-bg)",
+                          borderColor: "rgba(204, 85, 0, 0.3)",
+                          padding: "9px 12px",
+                          marginTop: "8px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "8px",
+                        }}
+                      >
+                        <AlertTriangle size={16} color="var(--color-danger)" />
+                        <span style={{ fontSize: "12px", color: "var(--color-danger)", fontWeight: "600" }}>
+                          You cannot transfer funds to your own registered number.
+                        </span>
+                      </div>
+                    );
+                  }
+                  if (parsed.valid) {
+                    return (
+                      <div
+                        className="enterprise-card-box"
+                        style={{
+                          background: "var(--accent-teal)",
+                          borderColor: "var(--border-medium)",
+                          padding: "10px 12px",
+                          marginTop: "8px",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                          <User size={16} color="var(--color-primary)" />
+                          <div>
+                            <strong style={{ fontSize: "13px", color: "var(--text-primary)", display: "block" }}>
+                              {parsed.label}
+                            </strong>
+                            <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                              Valid {parsed.kind} • Direct Wallet Transfer Ready
+                            </span>
+                          </div>
+                        </div>
+                        <CheckCircle2 size={18} color="var(--color-success)" />
+                      </div>
+                    );
+                  }
+                  return (
+                    <div
+                      className="enterprise-card-box"
+                      style={{
+                        background: "var(--color-warning-bg)",
+                        borderColor: "rgba(217, 119, 6, 0.3)",
+                        padding: "9px 12px",
+                        marginTop: "8px",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <AlertTriangle size={16} color="var(--color-warning)" />
+                      <span style={{ fontSize: "12px", color: "var(--color-warning)", fontWeight: "600" }}>
+                        {parsed.label}
+                      </span>
+                    </div>
+                  );
+                })()
+              ) : null}
+            </div>
+          ) : (
+            <>
+              <div>
+                <label className="input-label">Merchant / Store Name</label>
+                <div className="input-with-icon">
+                  <Store size={16} className="input-leading-icon" />
+                  <input
+                    type="text"
+                    placeholder="e.g. Starbucks, Blue Tokai, Store"
+                    value={recipientName}
+                    onChange={(e) => setRecipientName(e.target.value)}
+                    className="form-input"
+                    style={{ paddingLeft: "42px" }}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                {quickMerchants.map((q) => (
+                  <button
+                    key={q.name}
+                    type="button"
+                    className={`pill-tab ${recipientName === q.name ? "active" : ""}`}
+                    onClick={() => setRecipientName(q.name)}
+                  >
+                    {q.icon} {q.name}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
           <div>
-            <label className="input-label">Merchant / Store Name</label>
+            <label className="input-label">Note (Optional)</label>
             <div className="input-with-icon">
-              <Store size={16} className="input-leading-icon" />
+              <MessageSquare size={15} className="input-leading-icon" />
               <input
                 type="text"
-                placeholder="e.g. Starbucks, Blue Tokai, Store"
-                value={recipientName}
-                onChange={(e) => setRecipientName(e.target.value)}
+                maxLength="60"
+                placeholder="e.g. Coffee, Dinner split, Rent"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
                 className="form-input"
-                style={{ paddingLeft: "42px" }}
-                required
+                style={{ paddingLeft: "40px" }}
               />
             </div>
           </div>
-        )}
 
-        {/* QUICK SUGGESTIONS */}
-        <div>
-          <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700", display: "block", marginBottom: "8px" }}>
-            Quick Suggestions
-          </span>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-            {quickRecipients.map((q) => (
-              <button
-                key={q.name}
-                type="button"
-                className="pill-tab"
-                onClick={() => {
-                  if (q.phone) {
-                    setPayMode("MOBILE");
-                    setMobileNumber(q.phone);
-                    setRecipientName(q.name);
-                  } else {
-                    setPayMode("MERCHANT");
-                    setRecipientName(q.name);
-                  }
-                }}
-                style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}
-              >
-                {q.icon} {q.name}
-              </button>
-            ))}
+          <button className="btn-primary" type="submit" disabled={isInsufficient}>
+            Continue to Palm Scan / PIN <ArrowRight size={16} />
+          </button>
+        </form>
+
+        {/* RIGHT COLUMN: SCAN QR + QUICK CONTACTS */}
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          <div
+            className="enterprise-card-box"
+            onClick={() => setShowQRScanner(true)}
+            style={{
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              background: "var(--accent-teal)",
+              borderColor: "rgba(13, 148, 136, 0.3)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+              <div className="icon-badge-round" style={{ width: "44px", height: "44px", background: "var(--color-primary-gradient)", color: "#ffffff" }}>
+                <QrCode size={21} />
+              </div>
+              <div>
+                <strong style={{ fontSize: "14px", display: "block", color: "var(--color-primary)" }}>Scan & Pay Any QR</strong>
+                <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>Use webcam or upload a QR image from desktop</span>
+              </div>
+            </div>
+            <ArrowRight size={17} style={{ color: "var(--color-primary)" }} />
           </div>
+
+          {contacts.length > 0 && (
+            <div className="enterprise-card-box">
+              <h3 style={{ fontSize: "14px", fontWeight: "800", marginBottom: "10px" }}>Quick Select Contacts</h3>
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                {contacts.map((c) => (
+                  <div
+                    key={c.id}
+                    className="session-item-row"
+                    style={{ cursor: "pointer" }}
+                    onClick={() => {
+                      setPayMode("MOBILE");
+                      setIdentifierInput(c.phone);
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                      {c.avatar ? (
+                        <img src={c.avatar} alt={c.name} style={{ width: "34px", height: "34px", borderRadius: "50%", objectFit: "cover" }} />
+                      ) : (
+                        <div className="user-avatar-sm">{c.name.charAt(0).toUpperCase()}</div>
+                      )}
+                      <div>
+                        <strong style={{ fontSize: "13px", display: "block" }}>{c.name}</strong>
+                        <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{c.vpa}</span>
+                      </div>
+                    </div>
+                    <ArrowRight size={14} className="text-muted" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
+      </div>
 
-        <button
-          className="btn-primary"
-          type="submit"
-          style={{ width: "100%", marginTop: "8px" }}
-        >
-          Continue to Palm Scan <ArrowRight size={16} style={{ marginLeft: "6px" }} />
-        </button>
-
-        <button
-          type="button"
-          className="btn-outline"
-          onClick={() => navigate("/dashboard")}
-          style={{ width: "100%" }}
-        >
-          Cancel
-        </button>
-      </form>
-
-      {/* QR SCANNER MODAL */}
       <QRScannerModal
         isOpen={showQRScanner}
         onClose={() => setShowQRScanner(false)}

@@ -1,23 +1,22 @@
-import { useNavigate, useLocation } from "react-router-dom";
-import { CheckCircle2, ArrowRight, Store, ArrowLeft } from "lucide-react";
+import { Navigate, useNavigate, useLocation } from "react-router-dom";
+import { CheckCircle2, Store, ArrowLeft, Printer, Receipt } from "lucide-react";
 import MobileFrame from "../components/MobileFrame";
 import Header from "../components/Header";
-import { SuccessVictoryIllustration } from "../components/Illustrations";
 
 export default function POSReceipt() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const receiptData = location.state || {
-    receipt: {
-      transactionId: "POS-TX-9902-124",
-      amount: 150,
-      customerName: "Samantha Patel",
-      remainingBalance: 4850,
-      matchScore: 98.4,
-    },
-    merchantName: "Starbucks Coffee (Counter 1)",
-  };
+  const receiptData = (() => {
+    if (location.state?.receipt) return location.state;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("palmPayPosReceipt") || "null");
+      if (saved?.receipt) return saved;
+    } catch {}
+    return null;
+  })();
+
+  if (!receiptData) return <Navigate to="/pos" replace />;
 
   const receipt = receiptData.receipt;
   const merchantName = receiptData.merchantName;
@@ -31,76 +30,81 @@ export default function POSReceipt() {
   };
 
   return (
-    <MobileFrame showBottomNav={false}>
-      <div style={{ textAlign: "center", padding: "16px 0" }}>
-        <Header
-          title="Merchant POS Receipt"
-          subtitle={merchantName}
-          showBack={false}
-        />
+    <MobileFrame showBottomNav={true}>
+      <Header title="Merchant POS Receipt" subtitle={merchantName} showBack={false} />
 
-        <div style={{ width: "150px", margin: "8px auto 14px" }}>
-          <SuccessVictoryIllustration />
-        </div>
-
-        <span className="badge-pill badge-success" style={{ padding: "6px 16px", fontSize: "14px", marginBottom: "8px" }}>
-          <CheckCircle2 size={16} style={{ marginRight: "6px" }} /> ✓ PAYMENT SUCCESSFUL
-        </span>
-
-        <h2 style={{ fontSize: "32px", fontWeight: "800", margin: "8px 0 2px" }}>
-          {formatCurrency(receipt.amount)}
-        </h2>
-        <span style={{ fontSize: "13px", color: "var(--text-muted)", display: "block", marginBottom: "20px" }}>
-          Paid by: <strong>{receipt.customerName}</strong>
-        </span>
-
-        {/* RECEIPT SUMMARY CARD */}
-        <div className="enterprise-card-box" style={{ textAlign: "left", marginBottom: "20px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
-            <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Biometric Identification</span>
-            <strong style={{ fontSize: "12px", color: "var(--color-success)" }}>
-              Palm ID ({receipt.matchScore || 98}% Match) ✓
-            </strong>
-          </div>
-
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
-            <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Transaction ID</span>
-            <span style={{ fontSize: "12px", fontFamily: "monospace", fontWeight: "700" }}>
-              {receipt.transactionId}
+      <div style={{ maxWidth: "560px", margin: "0 auto" }}>
+        <div className="orix-ticket-card">
+          <div style={{ textAlign: "center", marginBottom: "6px" }}>
+            <span className="orix-ticket-badge">
+              <Receipt size={13} /> POS Receipt
             </span>
           </div>
 
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
-            <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Merchant Terminal</span>
-            <span style={{ fontSize: "12px", color: "var(--text-primary)" }}>
-              {merchantName}
-            </span>
+          <div className="orix-ticket-divider" />
+
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "12px" }}>
+            <div>
+              <span style={{ fontSize: "11px", fontWeight: "700", opacity: 0.75, display: "block" }}>
+                Paid By Customer
+              </span>
+              <strong style={{ fontSize: "20px", fontWeight: "800" }}>
+                {receipt.customerName}
+              </strong>
+            </div>
+            <div style={{ textAlign: "right" }}>
+              <span style={{ fontSize: "11px", fontWeight: "700", opacity: 0.75, display: "block" }}>
+                Total Bill
+              </span>
+              <strong style={{ fontSize: "24px", fontWeight: "800", fontFamily: "'JetBrains Mono', monospace" }}>
+                {formatCurrency(receipt.amount)}
+              </strong>
+            </div>
           </div>
 
-          <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid var(--border-light)", paddingTop: "10px" }}>
-            <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>Customer Remaining Balance</span>
-            <strong style={{ fontSize: "13px", color: "var(--text-primary)" }}>
-              {formatCurrency(receipt.remainingBalance)}
-            </strong>
+          <div className="orix-ticket-inner-plum" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontSize: "12px", color: "#AED5D0" }}>Status</span>
+              <span className="badge-pill badge-success" style={{ fontSize: "11px" }}>
+                <CheckCircle2 size={12} style={{ marginRight: "4px" }} /> Authorized
+              </span>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12.5px" }}>
+              <span style={{ color: "#AED5D0" }}>Biometric Match</span>
+              <strong style={{ color: "#FFE77A" }}>1:N Palm ID ({receipt.matchScore || 90}%)</strong>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12.5px" }}>
+              <span style={{ color: "#AED5D0" }}>Transaction ID</span>
+              <span style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: "700" }}>
+                {receipt.transactionId}
+              </span>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12.5px" }}>
+              <span style={{ color: "#AED5D0" }}>Merchant Terminal</span>
+              <strong>{merchantName}</strong>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid rgba(255,255,255,0.12)", paddingTop: "10px", fontSize: "13px" }}>
+              <span style={{ color: "#AED5D0" }}>Remaining Customer Balance</span>
+              <strong style={{ fontFamily: "'JetBrains Mono', monospace" }}>{formatCurrency(receipt.remainingBalance)}</strong>
+            </div>
           </div>
         </div>
 
-        <button
-          className="btn-primary"
-          onClick={() => navigate("/pos")}
-          style={{ width: "100%", padding: "14px", marginBottom: "10px" }}
-        >
-          <Store size={18} style={{ marginRight: "6px" }} />
-          New POS Sale
-        </button>
-
-        <button
-          className="btn-outline"
-          onClick={() => navigate("/dashboard")}
-          style={{ width: "100%" }}
-        >
-          <ArrowLeft size={16} style={{ marginRight: "4px" }} /> Return to Customer App
-        </button>
+        <div className="orix-bottom-dock" style={{ marginTop: "16px", justifyContent: "space-between" }}>
+          <button className="btn-primary" onClick={() => navigate("/pos")} style={{ fontSize: "12.5px", padding: "11px 12px", flex: 1 }}>
+            <Store size={15} /> New Sale
+          </button>
+          <button className="btn-outline" onClick={() => window.print()} style={{ fontSize: "12.5px", padding: "11px 12px", width: "auto" }}>
+            <Printer size={15} /> Print
+          </button>
+          <button className="btn-outline" onClick={() => navigate("/merchant")} style={{ fontSize: "12.5px", padding: "11px 12px", width: "auto" }}>
+            <ArrowLeft size={15} /> Hub
+          </button>
+        </div>
       </div>
     </MobileFrame>
   );

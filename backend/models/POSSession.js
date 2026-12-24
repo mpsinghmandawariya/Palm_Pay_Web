@@ -32,6 +32,12 @@ const posSessionSchema = new mongoose.Schema(
       default: null,
     },
 
+    transactionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Transaction",
+      default: null,
+    },
+
     createdAt: {
       type: Date,
       default: Date.now,

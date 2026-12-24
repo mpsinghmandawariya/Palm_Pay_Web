@@ -1,6 +1,6 @@
 const express = require("express");
 const { body, param } = require("express-validator");
-const { pay, lookupPhone } = require("../controllers/paymentController");
+const { pay, searchUsers, lookupPhone, getRecentContacts } = require("../controllers/paymentController");
 const authMiddleware = require("../middleware/authMiddleware");
 const validateRequest = require("../middleware/validateRequest");
 const { pinPaymentLimiter } = require("../middleware/rateLimiter");
@@ -8,11 +8,14 @@ const { isValidBase64Image } = require("../utils/imageUtils");
 
 const router = express.Router();
 
+router.get("/recent-contacts", authMiddleware, getRecentContacts);
+router.get("/search-users", authMiddleware, searchUsers);
+
 router.get(
   "/lookup/:phone",
   authMiddleware,
   [
-    param("phone").trim().isLength({ min: 10, max: 10 }).withMessage("Phone must be a 10-digit number"),
+    param("phone").trim().notEmpty().withMessage("Phone number or Palm Pay VPA is required"),
     validateRequest,
   ],
   lookupPhone
@@ -33,10 +36,10 @@ router.post(
       .isFloat({ gt: 0, lte: 100000 })
       .withMessage("Amount must be a positive number up to ₹1,00,000"),
     body("recipientName")
-      .optional()
+      .optional({ values: "falsy" })
       .trim(),
     body("recipientPhone")
-      .optional()
+      .optional({ values: "falsy" })
       .trim(),
     body("image")
       .optional()

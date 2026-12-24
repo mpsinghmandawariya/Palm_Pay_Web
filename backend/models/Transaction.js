@@ -48,8 +48,29 @@ const transactionSchema = new mongoose.Schema(
 
     type: {
       type: String,
-      enum: ["PALM_PAYMENT", "WALLET_TOPUP", "POS_PAYMENT", "TRANSFER", "RECEIVED"],
+      enum: [
+        "PALM_PAYMENT",
+        "WALLET_TOPUP",
+        "POS_PAYMENT",
+        "TRANSFER",
+        "RECEIVED",
+        "BILL_PAYMENT",
+        "WITHDRAWAL",
+        "CASHBACK",
+      ],
       required: true,
+    },
+
+    category: {
+      type: String,
+      default: "General",
+      trim: true,
+    },
+
+    note: {
+      type: String,
+      default: "",
+      trim: true,
     },
 
     status: {
