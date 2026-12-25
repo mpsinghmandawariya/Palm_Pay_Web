@@ -9,15 +9,19 @@ describe("walletService Atomic Debit/Credit Tests", () => {
 
   beforeAll(async () => {
     const mongoUri = process.env.MONGO_URI || "mongodb://127.0.0.1:27017/palm_pay_test";
-    await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 5000 });
-  });
+    if (mongoose.connection.readyState === 0) {
+      await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10000 });
+    }
+  }, 30000);
 
   afterAll(async () => {
     if (testUser) {
       await User.findByIdAndDelete(testUser._id);
     }
-    await mongoose.connection.close();
-  });
+    if (mongoose.connection.readyState !== 0) {
+      await mongoose.connection.close();
+    }
+  }, 15000);
 
   beforeEach(async () => {
     testUser = await User.create({

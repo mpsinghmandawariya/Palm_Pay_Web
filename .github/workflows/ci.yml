@@ -10,6 +10,16 @@ jobs:
   backend-test:
     name: Backend Tests & Lint
     runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -26,6 +36,7 @@ jobs:
       - name: Lint All Backend JS Files (syntax check every file)
         working-directory: ./backend
         run: |
+          shopt -s nullglob
           for f in server.js config/*.js models/*.js controllers/*.js middleware/*.js routes/*.js services/*.js utils/*.js tests/*.js; do
             node -c "$f" || exit 1
           done
@@ -34,7 +45,11 @@ jobs:
         working-directory: ./backend
         run: npm test
         env:
+          NODE_ENV: test
           MONGO_URI: mongodb://127.0.0.1:27017/palm_pay_test
+          JWT_SECRET: ci-test-jwt-secret-key-palm-pay-32chars
+          MATCH_THRESHOLD_VERIFY: "0.65"
+          MATCH_THRESHOLD_IDENTIFY: "0.78"
 
   frontend-build:
     name: Frontend Build Check
@@ -68,11 +83,13 @@ jobs:
         with:
           python-version: "3.10"
 
-      - name: Install Python Dependencies
+      - name: Install System & Python Dependencies
         working-directory: ./palm_ml
         run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+          pip install -r requirements-dev.txt
 
       - name: Lint All Python Files
         working-directory: ./palm_ml
@@ -81,4 +98,6 @@ jobs:
 
       - name: Run ML Tests
         working-directory: ./palm_ml
+        env:
+          TF_CPP_MIN_LOG_LEVEL: "2"
         run: python -m pytest tests/test_biometrics.py -v

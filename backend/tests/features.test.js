@@ -13,8 +13,10 @@ describe("Backend Bugfix & Feature Verification Tests", () => {
 
   beforeAll(async () => {
     const mongoUri = process.env.MONGO_URI || "mongodb://127.0.0.1:27017/palm_pay_test";
-    await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 5000 });
-  });
+    if (mongoose.connection.readyState === 0) {
+      await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10000 });
+    }
+  }, 30000);
 
   afterAll(async () => {
     if (sender) {
@@ -27,8 +29,10 @@ describe("Backend Bugfix & Feature Verification Tests", () => {
       await Transaction.deleteMany({ $or: [{ payerId: recipient._id }, { recipientUserId: recipient._id }] });
       await User.findByIdAndDelete(recipient._id);
     }
-    await mongoose.connection.close();
-  });
+    if (mongoose.connection.readyState !== 0) {
+      await mongoose.connection.close();
+    }
+  }, 15000);
 
   beforeEach(async () => {
     const ts = Date.now();
