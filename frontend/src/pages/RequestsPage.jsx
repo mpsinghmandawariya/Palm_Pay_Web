@@ -18,7 +18,10 @@ import {
 import MobileFrame from "../components/MobileFrame";
 import Header from "../components/Header";
 import PinDigitInput from "../components/PinDigitInput";
+import FormErrorBanner from "../components/FormErrorBanner";
+import FieldError from "../components/FieldError";
 import { useToast } from "../context/ToastContext";
+import { extractFormErrors } from "../utils/extractFormErrors";
 import API from "../services/api";
 
 const SLIDER_COLORS = ["#E97451", "#F6C453", "#B76E79", "#AED5D0"];
@@ -54,6 +57,10 @@ export default function RequestsPage() {
   const [payTarget, setPayTarget] = useState(null);
   const [pin, setPin] = useState("");
   const [paying, setPaying] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [createFieldErrors, setCreateFieldErrors] = useState({});
+  const [payError, setPayError] = useState("");
+  const [payFieldErrors, setPayFieldErrors] = useState({});
 
   const loadData = async () => {
     try {
@@ -164,12 +171,28 @@ export default function RequestsPage() {
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    if (mode === "SPLIT" && activeSplitPhones.length === 0) {
-      toast.error("Select at least one friend or enter a 10-digit mobile number");
-      return;
+    setCreateError("");
+    setCreateFieldErrors({});
+
+    const localErrors = {};
+    if (!totalBillNum || totalBillNum <= 0) {
+      localErrors.amount = "Enter a valid total bill amount greater than ₹0.";
+    }
+    if (activeSplitPhones.length === 0) {
+      localErrors.phones =
+        mode === "SPLIT"
+          ? "Select at least one friend or enter a valid 10-digit mobile number."
+          : "Enter or select a valid 10-digit payer mobile number.";
     }
     if (isOverallocated) {
-      toast.error("Friend shares exceed Total Bill amount. Lower one slider slightly.");
+      localErrors.amount = "Friend shares exceed Total Bill amount. Lower one slider slightly.";
+    }
+
+    if (Object.keys(localErrors).length > 0) {
+      const firstMsg = Object.values(localErrors)[0];
+      setCreateFieldErrors(localErrors);
+      setCreateError(firstMsg);
+      toast.error(firstMsg);
       return;
     }
 
@@ -194,10 +217,15 @@ export default function RequestsPage() {
         setPhoneInput("");
         setSelectedPhones([]);
         setNote("");
+        setCreateError("");
+        setCreateFieldErrors({});
         loadData();
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to send request");
+      const parsed = extractFormErrors(err, "Failed to send request");
+      setCreateError(parsed.message);
+      setCreateFieldErrors(parsed.fieldErrors);
+      toast.error(parsed.message);
     } finally {
       setSubmitting(false);
     }
@@ -206,6 +234,16 @@ export default function RequestsPage() {
   const handlePayRequest = async (e) => {
     e.preventDefault();
     if (!payTarget) return;
+    setPayError("");
+    setPayFieldErrors({});
+    if (!/^\d{4}$/.test(pin)) {
+      const msg = "Enter your 4-digit numeric security PIN.";
+      setPayFieldErrors({ pin: msg });
+      setPayError(msg);
+      toast.error(msg);
+      return;
+    }
+
     setPaying(true);
     try {
       const res = await API.post(`/requests/${payTarget._id}/pay`, { pin });
@@ -216,10 +254,15 @@ export default function RequestsPage() {
         toast.success(`✓ Paid ₹${payTarget.amount} to ${payTarget.requesterName}!`);
         setPayTarget(null);
         setPin("");
+        setPayError("");
+        setPayFieldErrors({});
         loadData();
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to pay request");
+      const parsed = extractFormErrors(err, "Failed to pay request");
+      setPayError(parsed.message);
+      setPayFieldErrors(parsed.fieldErrors);
+      toast.error(parsed.message);
     } finally {
       setPaying(false);
     }
@@ -305,13 +348,18 @@ export default function RequestsPage() {
           </div>
 
           {/* FORM & INTERACTIVE SPLIT SLIDERS */}
-          <form onSubmit={handleCreate} className="enterprise-card-box" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+          <form onSubmit={handleCreate} noValidate className="enterprise-card-box" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+            <FormErrorBanner message={createError} fieldErrors={createFieldErrors} title="Split request error" />
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
               <button
                 type="button"
                 className={`pill-tab ${mode === "SPLIT" ? "active" : ""}`}
                 style={{ justifyContent: "center", padding: "10px" }}
-                onClick={() => setMode("SPLIT")}
+                onClick={() => {
+                  setMode("SPLIT");
+                  setCreateError("");
+                  setCreateFieldErrors({});
+                }}
               >
                 <Split size={15} /> Split a Bill
               </button>
@@ -319,7 +367,11 @@ export default function RequestsPage() {
                 type="button"
                 className={`pill-tab ${mode === "SINGLE" ? "active" : ""}`}
                 style={{ justifyContent: "center", padding: "10px" }}
-                onClick={() => setMode("SINGLE")}
+                onClick={() => {
+                  setMode("SINGLE");
+                  setCreateError("");
+                  setCreateFieldErrors({});
+                }}
               >
                 <ArrowDownLeft size={15} /> Direct Request
               </button>
@@ -332,11 +384,17 @@ export default function RequestsPage() {
                   type="number"
                   min="1"
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  className="form-input"
+                  onChange={(e) => {
+                    setAmount(e.target.value);
+                    setCreateFieldErrors((prev) => ({ ...prev, amount: "" }));
+                    if (createError) setCreateError("");
+                  }}
+                  className={`form-input ${createFieldErrors.amount ? "has-error" : ""}`}
+                  aria-invalid={Boolean(createFieldErrors.amount)}
                   style={{ fontSize: "19px", fontWeight: "800" }}
                   required
                 />
+                <FieldError message={createFieldErrors.amount} />
               </div>
               <div>
                 <label className="input-label">Split Title / Note</label>
@@ -383,10 +441,16 @@ export default function RequestsPage() {
                 type="text"
                 placeholder={mode === "SPLIT" ? "Type friend name or 9876543210..." : "Type user name or 9876543210"}
                 value={phoneInput}
-                onChange={(e) => setPhoneInput(e.target.value)}
-                className="form-input"
+                onChange={(e) => {
+                  setPhoneInput(e.target.value);
+                  setCreateFieldErrors((prev) => ({ ...prev, phones: "" }));
+                  if (createError) setCreateError("");
+                }}
+                className={`form-input ${createFieldErrors.phones ? "has-error" : ""}`}
+                aria-invalid={Boolean(createFieldErrors.phones)}
                 required={selectedPhones.length === 0}
               />
+              <FieldError message={createFieldErrors.phones} />
               {userSearchResults.length > 0 && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "8px" }}>
                   {userSearchResults.map((u) => (
@@ -656,12 +720,30 @@ export default function RequestsPage() {
             <p style={{ fontSize: "12.5px", color: "var(--text-muted)", marginBottom: "14px" }}>
               {payTarget.note || "Enter your 4-digit PIN to settle request"}
             </p>
-            <form onSubmit={handlePayRequest}>
-              <PinDigitInput value={pin} onChange={setPin} autoFocus={true} />
+            <form onSubmit={handlePayRequest} noValidate>
+              <FormErrorBanner message={payError} fieldErrors={payFieldErrors} title="Payment error" />
+              <PinDigitInput
+                value={pin}
+                onChange={(val) => {
+                  setPin(val);
+                  setPayFieldErrors((prev) => ({ ...prev, pin: "" }));
+                  if (payError) setPayError("");
+                }}
+                autoFocus={true}
+              />
+              {payFieldErrors.pin && <div style={{ marginBottom: "8px" }}><FieldError message={payFieldErrors.pin} /></div>}
               <button className="btn-primary" type="submit" disabled={pin.length !== 4 || paying} style={{ marginBottom: "8px" }}>
                 {paying ? "Settling..." : `Confirm & Pay ₹${payTarget.amount}`}
               </button>
-              <button type="button" className="btn-outline" onClick={() => setPayTarget(null)}>
+              <button
+                type="button"
+                className="btn-outline"
+                onClick={() => {
+                  setPayTarget(null);
+                  setPayError("");
+                  setPayFieldErrors({});
+                }}
+              >
                 Cancel
               </button>
             </form>

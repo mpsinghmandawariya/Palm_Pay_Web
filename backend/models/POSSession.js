@@ -57,4 +57,6 @@ const posSessionSchema = new mongoose.Schema(
 // TTL Index for automatic MongoDB cleanup of stale sessions
 posSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
+posSessionSchema.index({ merchantId: 1, status: 1, expiresAt: 1 });
+
 module.exports = mongoose.model("POSSession", posSessionSchema);

@@ -16,6 +16,8 @@ import {
 import MobileFrame from "../components/MobileFrame";
 import Header from "../components/Header";
 import QRScannerModal from "../components/QRScannerModal";
+import FormErrorBanner from "../components/FormErrorBanner";
+import FieldError from "../components/FieldError";
 import { useToast } from "../context/ToastContext";
 import API from "../services/api";
 
@@ -37,6 +39,8 @@ export default function PayAmount() {
   const [showQRScanner, setShowQRScanner] = useState(false);
   const [walletBalance, setWalletBalance] = useState(null);
   const [contacts, setContacts] = useState([]);
+  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const quickMerchants = [
     { name: "Starbucks Coffee", icon: <Coffee size={14} /> },
@@ -170,15 +174,16 @@ export default function PayAmount() {
 
   const handleContinue = (e) => {
     e.preventDefault();
-    const numAmount = Number(amount);
-    if (!numAmount || numAmount <= 0) {
-      toast.error("Please enter a valid payment amount");
-      return;
-    }
+    setFormError("");
+    setFieldErrors({});
 
-    if (walletBalance !== null && numAmount > walletBalance) {
-      toast.error(`Insufficient balance (Available: ₹${walletBalance.toLocaleString("en-IN")})`);
-      return;
+    const numAmount = Number(amount);
+    const localErrors = {};
+
+    if (!numAmount || numAmount <= 0) {
+      localErrors.amount = "Please enter a valid payment amount greater than ₹0.";
+    } else if (walletBalance !== null && numAmount > walletBalance) {
+      localErrors.amount = `Insufficient balance (Available: ₹${walletBalance.toLocaleString("en-IN")}).`;
     }
 
     let finalRecipient = recipientName.trim();
@@ -192,22 +197,27 @@ export default function PayAmount() {
       } else {
         const parsed = evaluateValidRecipientInput(identifierInput);
         if (!parsed.valid) {
-          toast.error(parsed.label || "Enter a valid 10-digit mobile number, VPA, or payee name");
-          return;
+          localErrors.recipient = parsed.label || "Enter a valid 10-digit mobile number, VPA, or payee name.";
+        } else if (parsed.phone && currentUserPhone && parsed.phone === currentUserPhone) {
+          localErrors.recipient = "You cannot send money to your own mobile number.";
+        } else {
+          finalPhone = parsed.phone || null;
+          finalRecipient = parsed.phone
+            ? recipientName.trim()
+              ? `${recipientName.trim()} (${parsed.phone})`
+              : parsed.phone
+            : parsed.label;
         }
-        if (parsed.phone && currentUserPhone && parsed.phone === currentUserPhone) {
-          toast.error("You cannot send money to your own mobile number");
-          return;
-        }
-        finalPhone = parsed.phone || null;
-        finalRecipient = parsed.phone
-          ? recipientName.trim()
-            ? `${recipientName.trim()} (${parsed.phone})`
-            : parsed.phone
-          : parsed.label;
       }
     } else if (!finalRecipient) {
-      toast.error("Please enter a merchant or payee name");
+      localErrors.merchant = "Please enter a merchant or payee name.";
+    }
+
+    if (Object.keys(localErrors).length > 0) {
+      const firstMsg = Object.values(localErrors)[0];
+      setFieldErrors(localErrors);
+      setFormError(firstMsg);
+      toast.error(firstMsg);
       return;
     }
 
@@ -252,7 +262,8 @@ export default function PayAmount() {
 
       <div className="web-two-col">
         {/* LEFT COLUMN: FORM */}
-        <form onSubmit={handleContinue} className="enterprise-card-box" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+        <form onSubmit={handleContinue} noValidate className="enterprise-card-box" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+          <FormErrorBanner message={formError} fieldErrors={fieldErrors} title="Check transfer details" />
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
             <button
               type="button"
@@ -260,6 +271,8 @@ export default function PayAmount() {
               onClick={() => {
                 setPayMode("MOBILE");
                 setRecipientName("");
+                setFieldErrors({});
+                setFormError("");
               }}
               style={{ justifyContent: "center", padding: "10px" }}
             >
@@ -272,6 +285,8 @@ export default function PayAmount() {
               onClick={() => {
                 setPayMode("MERCHANT");
                 setRecipientName("Starbucks Coffee");
+                setFieldErrors({});
+                setFormError("");
               }}
               style={{ justifyContent: "center", padding: "10px" }}
             >
@@ -298,16 +313,21 @@ export default function PayAmount() {
                 min="1"
                 step="any"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                className="form-input"
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  setFieldErrors((prev) => ({ ...prev, amount: "" }));
+                  if (formError) setFormError("");
+                }}
+                className={`form-input ${fieldErrors.amount || isInsufficient ? "has-error" : ""}`}
+                aria-invalid={Boolean(fieldErrors.amount || isInsufficient)}
                 style={{
                   fontSize: "36px",
                   fontWeight: "800",
                   textAlign: "center",
                   width: "210px",
                   padding: "4px 8px",
-                  border: "none",
-                  background: "transparent",
+                  border: fieldErrors.amount || isInsufficient ? undefined : "none",
+                  background: fieldErrors.amount || isInsufficient ? undefined : "transparent",
                   boxShadow: "none",
                 }}
                 required
@@ -321,16 +341,20 @@ export default function PayAmount() {
                   key={amt}
                   type="button"
                   className={`amount-pill-btn ${amount === amt ? "active" : ""}`}
-                  onClick={() => setAmount(amt)}
+                  onClick={() => {
+                    setAmount(amt);
+                    setFieldErrors((prev) => ({ ...prev, amount: "" }));
+                    if (formError) setFormError("");
+                  }}
                 >
                   ₹{amt}
                 </button>
               ))}
             </div>
 
-            {isInsufficient && (
+            {(fieldErrors.amount || isInsufficient) && (
               <div className="toast-inline-error" style={{ marginTop: "10px", marginBottom: 0 }}>
-                Insufficient wallet balance.
+                {fieldErrors.amount || "Insufficient wallet balance."}
               </div>
             )}
           </div>
@@ -344,12 +368,18 @@ export default function PayAmount() {
                   type="text"
                   placeholder="Search name, 9876543210, email, or VPA..."
                   value={identifierInput}
-                  onChange={(e) => setIdentifierInput(e.target.value)}
-                  className="form-input"
+                  onChange={(e) => {
+                    setIdentifierInput(e.target.value);
+                    setFieldErrors((prev) => ({ ...prev, recipient: "" }));
+                    if (formError) setFormError("");
+                  }}
+                  className={`form-input ${fieldErrors.recipient ? "has-error" : ""}`}
+                  aria-invalid={Boolean(fieldErrors.recipient)}
                   style={{ paddingLeft: "42px" }}
                   required
                 />
               </div>
+              <FieldError message={fieldErrors.recipient} />
 
               {lookupLoading ? (
                 <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "6px" }}>
@@ -504,12 +534,18 @@ export default function PayAmount() {
                     type="text"
                     placeholder="e.g. Starbucks, Blue Tokai, Store"
                     value={recipientName}
-                    onChange={(e) => setRecipientName(e.target.value)}
-                    className="form-input"
+                    onChange={(e) => {
+                      setRecipientName(e.target.value);
+                      setFieldErrors((prev) => ({ ...prev, merchant: "" }));
+                      if (formError) setFormError("");
+                    }}
+                    className={`form-input ${fieldErrors.merchant ? "has-error" : ""}`}
+                    aria-invalid={Boolean(fieldErrors.merchant)}
                     style={{ paddingLeft: "42px" }}
                     required
                   />
                 </div>
+                <FieldError message={fieldErrors.merchant} />
               </div>
 
               <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>

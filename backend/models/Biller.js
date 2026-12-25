@@ -15,4 +15,6 @@ const billerSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+billerSchema.index({ category: 1, name: 1 });
+
 module.exports = mongoose.model("Biller", billerSchema);

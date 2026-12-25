@@ -2,8 +2,11 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { User, Mail, Phone, Lock, Sun, Moon, Eye, EyeOff, Fingerprint, ShieldCheck, Gift } from "lucide-react";
 import MobileFrame from "../components/MobileFrame";
+import FormErrorBanner from "../components/FormErrorBanner";
+import FieldError from "../components/FieldError";
 import { useTheme } from "../context/ThemeContext";
 import { useToast } from "../context/ToastContext";
+import { extractFormErrors } from "../utils/extractFormErrors";
 import API from "../services/api";
 
 export default function Register() {
@@ -21,32 +24,47 @@ export default function Register() {
     pin: "",
   });
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setForm({ ...form, [name]: value });
+    setFieldErrors((prev) => ({ ...prev, [name]: "", ...(name === "mobile" ? { phone: "" } : {}) }));
+    if (formError) setFormError("");
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setFormError("");
+    setFieldErrors({});
 
-    if (form.password.length < 6) {
-      toast.error("Password must be at least 6 characters");
-      return;
+    const localErrors = {};
+    if (!form.name.trim() || form.name.trim().length < 2) {
+      localErrors.name = "Full name must be at least 2 characters.";
     }
-
-    if (form.password !== form.confirmPassword) {
-      toast.error("Passwords do not match");
-      return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      localErrors.email = "Enter a valid email address (e.g. name@example.com).";
     }
-
     const cleanPhone = (form.mobile || "").replace(/\D/g, "");
     if (cleanPhone.length !== 10) {
-      toast.error("Please enter a valid 10-digit mobile number");
-      return;
+      localErrors.phone = "Enter a valid 10-digit mobile number.";
+    }
+    if (form.password.length < 6) {
+      localErrors.password = "Password must be at least 6 characters.";
+    }
+    if (form.password !== form.confirmPassword) {
+      localErrors.confirmPassword = "Passwords do not match.";
+    }
+    if (!/^\d{4}$/.test(form.pin)) {
+      localErrors.pin = "Security PIN must be exactly 4 digits.";
     }
 
-    if (!/^\d{4}$/.test(form.pin)) {
-      toast.error("Please set a 4-digit numeric PIN");
+    if (Object.keys(localErrors).length > 0) {
+      const firstMsg = Object.values(localErrors)[0];
+      setFieldErrors(localErrors);
+      setFormError(firstMsg);
+      toast.error(firstMsg);
       return;
     }
 
@@ -69,7 +87,10 @@ export default function Register() {
       toast.success("Account created with ₹5,000 starter balance! Enroll your palm now.");
       navigate("/palm-register");
     } catch (err) {
-      toast.error(err.response?.data?.message || "Registration failed. Please try again.");
+      const parsed = extractFormErrors(err, "Registration failed. Please try again.");
+      setFormError(parsed.message);
+      setFieldErrors(parsed.fieldErrors);
+      toast.error(parsed.message);
     } finally {
       setLoading(false);
     }
@@ -124,7 +145,8 @@ export default function Register() {
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+          <form onSubmit={handleSubmit} noValidate style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            <FormErrorBanner message={formError} fieldErrors={fieldErrors} title="Registration issue" />
             <div>
               <label className="input-label">Full Name</label>
               <div className="input-with-icon">
@@ -135,12 +157,14 @@ export default function Register() {
                   placeholder="e.g. Aarav Sharma"
                   value={form.name}
                   onChange={handleChange}
-                  className="form-input"
+                  className={`form-input ${fieldErrors.name ? "has-error" : ""}`}
+                  aria-invalid={Boolean(fieldErrors.name)}
                   style={{ paddingLeft: "42px" }}
                   required
                   autoFocus
                 />
               </div>
+              <FieldError message={fieldErrors.name} />
             </div>
 
             <div>
@@ -153,11 +177,13 @@ export default function Register() {
                   placeholder="user@example.com"
                   value={form.email}
                   onChange={handleChange}
-                  className="form-input"
+                  className={`form-input ${fieldErrors.email ? "has-error" : ""}`}
+                  aria-invalid={Boolean(fieldErrors.email)}
                   style={{ paddingLeft: "42px" }}
                   required
                 />
               </div>
+              <FieldError message={fieldErrors.email} />
             </div>
 
             <div>
@@ -170,12 +196,18 @@ export default function Register() {
                   maxLength="10"
                   placeholder="9876543210"
                   value={form.mobile}
-                  onChange={(e) => setForm({ ...form, mobile: e.target.value.replace(/\D/g, "") })}
-                  className="form-input"
+                  onChange={(e) => {
+                    setForm({ ...form, mobile: e.target.value.replace(/\D/g, "") });
+                    setFieldErrors((prev) => ({ ...prev, phone: "", mobile: "" }));
+                    if (formError) setFormError("");
+                  }}
+                  className={`form-input ${fieldErrors.phone || fieldErrors.mobile ? "has-error" : ""}`}
+                  aria-invalid={Boolean(fieldErrors.phone || fieldErrors.mobile)}
                   style={{ paddingLeft: "42px" }}
                   required
                 />
               </div>
+              <FieldError message={fieldErrors.phone || fieldErrors.mobile} />
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
@@ -189,7 +221,8 @@ export default function Register() {
                     placeholder="Min 6 chars"
                     value={form.password}
                     onChange={handleChange}
-                    className="form-input"
+                    className={`form-input ${fieldErrors.password ? "has-error" : ""}`}
+                    aria-invalid={Boolean(fieldErrors.password)}
                     style={{ paddingLeft: "38px", paddingRight: "34px" }}
                     required
                   />
@@ -202,6 +235,7 @@ export default function Register() {
                     {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
                   </button>
                 </div>
+                <FieldError message={fieldErrors.password} />
               </div>
               <div>
                 <label className="input-label">Confirm Password</label>
@@ -213,11 +247,13 @@ export default function Register() {
                     placeholder="Re-enter"
                     value={form.confirmPassword}
                     onChange={handleChange}
-                    className="form-input"
+                    className={`form-input ${fieldErrors.confirmPassword ? "has-error" : ""}`}
+                    aria-invalid={Boolean(fieldErrors.confirmPassword)}
                     style={{ paddingLeft: "38px" }}
                     required
                   />
                 </div>
+                <FieldError message={fieldErrors.confirmPassword} />
               </div>
             </div>
 
@@ -231,12 +267,18 @@ export default function Register() {
                   maxLength="4"
                   placeholder="••••"
                   value={form.pin}
-                  onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, "") })}
-                  className="form-input"
+                  onChange={(e) => {
+                    setForm({ ...form, pin: e.target.value.replace(/\D/g, "") });
+                    setFieldErrors((prev) => ({ ...prev, pin: "" }));
+                    if (formError) setFormError("");
+                  }}
+                  className={`form-input ${fieldErrors.pin ? "has-error" : ""}`}
+                  aria-invalid={Boolean(fieldErrors.pin)}
                   style={{ paddingLeft: "38px", letterSpacing: "10px", fontWeight: "700" }}
                   required
                 />
               </div>
+              <FieldError message={fieldErrors.pin} />
             </div>
 
             <button className="btn-primary" type="submit" disabled={loading} style={{ marginTop: "4px" }}>

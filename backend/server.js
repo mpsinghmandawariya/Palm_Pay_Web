@@ -39,13 +39,23 @@ const autoPayRoutes = require("./routes/autoPayRoutes");
 const savingsRewardsRoutes = require("./routes/savingsRewardsRoutes");
 const requestRoutes = require("./routes/requestRoutes");
 
+const mongoose = require("mongoose");
+const { sanitizeInput } = require("./middleware/sanitizeInput");
+
+mongoose.set("strictQuery", true);
+
 const app = express();
+app.disable("x-powered-by");
 
 // Production Security Headers (Helmet.js)
 app.use(
   helmet({
     contentSecurityPolicy: false, // Allow cross-origin camera / assets in dev/demo
     crossOriginEmbedderPolicy: false,
+    noSniff: true,
+    xssFilter: true,
+    frameguard: { action: "deny" },
+    referrerPolicy: { policy: "strict-origin-when-cross-origin" },
   })
 );
 
@@ -56,6 +66,8 @@ const corsOrigin = process.env.CORS_ORIGINS
 app.use(cors({ origin: corsOrigin, credentials: false }));
 app.use(express.json({ limit: "5mb" })); // Capped request body size (Section 5, Item 22)
 app.use(express.urlencoded({ extended: true, limit: "5mb" }));
+// Block SQL injection, NoSQL operator injection ($ne, $where, etc.), and prototype pollution globally
+app.use(sanitizeInput);
 
 // Correlation ID & Request Logging Middleware
 app.use((req, res, next) => {
@@ -111,9 +123,12 @@ async function startServer() {
   try {
     await connectDB();
     const PORT = process.env.PORT || 5000;
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
       logger.info(`Palm Pay Backend Server running in ${process.env.NODE_ENV || "development"} mode on port ${PORT}`);
     });
+    // Match/exceed upstream reverse-proxy & CDN keep-alive timeouts to prevent 502 resets
+    server.keepAliveTimeout = 65000;
+    server.headersTimeout = 66000;
   } catch (error) {
     logger.error("Failed to start server:", error);
     process.exit(1);

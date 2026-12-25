@@ -4,7 +4,10 @@ import confetti from "canvas-confetti";
 import { Gift, Target, Plus, Trophy, Sparkles, Trash2 } from "lucide-react";
 import MobileFrame from "../components/MobileFrame";
 import Header from "../components/Header";
+import FormErrorBanner from "../components/FormErrorBanner";
+import FieldError from "../components/FieldError";
 import { useToast } from "../context/ToastContext";
+import { extractFormErrors } from "../utils/extractFormErrors";
 import API from "../services/api";
 
 export default function SavingsRewardsPage() {
@@ -23,6 +26,10 @@ export default function SavingsRewardsPage() {
 
   const [contributeGoal, setContributeGoal] = useState(null);
   const [contributeAmount, setContributeAmount] = useState("500");
+  const [goalError, setGoalError] = useState("");
+  const [goalFieldErrors, setGoalFieldErrors] = useState({});
+  const [contribError, setContribError] = useState("");
+  const [contribFieldErrors, setContribFieldErrors] = useState({});
 
   const fetchData = async () => {
     try {
@@ -61,35 +68,74 @@ export default function SavingsRewardsPage() {
 
   const handleCreateGoal = async (e) => {
     e.preventDefault();
+    setGoalError("");
+    setGoalFieldErrors({});
+    const localErrors = {};
+    if (!goalTitle.trim() || goalTitle.trim().length < 2) {
+      localErrors.title = "Goal title must be at least 2 characters.";
+    }
+    const targetNum = Number(goalAmount);
+    if (!targetNum || targetNum < 100) {
+      localErrors.targetAmount = "Target amount must be at least ₹100.";
+    }
+    if (Object.keys(localErrors).length > 0) {
+      const firstMsg = Object.values(localErrors)[0];
+      setGoalFieldErrors(localErrors);
+      setGoalError(firstMsg);
+      toast.error(firstMsg);
+      return;
+    }
+
     try {
       await API.post("/savings-rewards/savings", {
-        title: goalTitle,
-        targetAmount: Number(goalAmount),
+        title: goalTitle.trim(),
+        targetAmount: targetNum,
       });
       toast.success("🎯 Savings pot created!");
       setShowGoalModal(false);
       setGoalTitle("");
       setGoalAmount("");
+      setGoalError("");
+      setGoalFieldErrors({});
       fetchData();
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to create savings goal");
+      const parsed = extractFormErrors(err, "Failed to create savings goal");
+      setGoalError(parsed.message);
+      setGoalFieldErrors(parsed.fieldErrors);
+      toast.error(parsed.message);
     }
   };
 
   const handleContribute = async (e) => {
     e.preventDefault();
     if (!contributeGoal) return;
+    setContribError("");
+    setContribFieldErrors({});
+    const contribNum = Number(contributeAmount);
+    if (!contribNum || contribNum <= 0) {
+      const msg = "Contribution amount must be at least ₹1.";
+      setContribFieldErrors({ amount: msg });
+      setContribError(msg);
+      toast.error(msg);
+      return;
+    }
+
     try {
       const res = await API.post(`/savings-rewards/savings/${contributeGoal._id}/contribute`, {
-        amount: Number(contributeAmount),
+        amount: contribNum,
       });
       if (res.data?.success) {
-        toast.success(`✓ Added ₹${Number(contributeAmount).toLocaleString("en-IN")} to ${contributeGoal.title}`);
+        toast.success(`✓ Added ₹${contribNum.toLocaleString("en-IN")} to ${contributeGoal.title}`);
         setContributeGoal(null);
+        setContribError("");
+        setContribFieldErrors({});
         fetchData();
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to contribute to goal");
+      const parsed = extractFormErrors(err, "Failed to contribute to goal");
+      setContribError(parsed.message);
+      setContribFieldErrors(parsed.fieldErrors);
+      toast.error(parsed.message);
     }
   };
 
@@ -277,17 +323,24 @@ export default function SavingsRewardsPage() {
         <div className="modal-backdrop" onClick={() => setShowGoalModal(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" style={{ textAlign: "left" }}>
             <h3 style={{ fontSize: "17px", fontWeight: "800", marginBottom: "12px" }}>Create Savings Pot</h3>
-            <form onSubmit={handleCreateGoal} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            <form onSubmit={handleCreateGoal} noValidate style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              <FormErrorBanner message={goalError} fieldErrors={goalFieldErrors} />
               <div>
                 <label className="input-label">Goal Title</label>
                 <input
                   type="text"
                   placeholder="e.g. Goa Trip or MacBook Fund"
                   value={goalTitle}
-                  onChange={(e) => setGoalTitle(e.target.value)}
-                  className="form-input"
+                  onChange={(e) => {
+                    setGoalTitle(e.target.value);
+                    setGoalFieldErrors((prev) => ({ ...prev, title: "" }));
+                    if (goalError) setGoalError("");
+                  }}
+                  className={`form-input ${goalFieldErrors.title ? "has-error" : ""}`}
+                  aria-invalid={Boolean(goalFieldErrors.title)}
                   required
                 />
+                <FieldError message={goalFieldErrors.title} />
               </div>
 
               <div>
@@ -297,10 +350,16 @@ export default function SavingsRewardsPage() {
                   min="100"
                   placeholder="50000"
                   value={goalAmount}
-                  onChange={(e) => setGoalAmount(e.target.value)}
-                  className="form-input"
+                  onChange={(e) => {
+                    setGoalAmount(e.target.value);
+                    setGoalFieldErrors((prev) => ({ ...prev, targetAmount: "" }));
+                    if (goalError) setGoalError("");
+                  }}
+                  className={`form-input ${goalFieldErrors.targetAmount ? "has-error" : ""}`}
+                  aria-invalid={Boolean(goalFieldErrors.targetAmount)}
                   required
                 />
+                <FieldError message={goalFieldErrors.targetAmount} />
               </div>
 
               <button className="btn-primary" type="submit">Save Goal</button>
@@ -317,14 +376,19 @@ export default function SavingsRewardsPage() {
             <p style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "12px" }}>
               Transferred atomically from your Palm Pay wallet
             </p>
-            <form onSubmit={handleContribute} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            <form onSubmit={handleContribute} noValidate style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              <FormErrorBanner message={contribError} fieldErrors={contribFieldErrors} />
               <div className="quick-amount-selector" style={{ marginBottom: 0 }}>
                 {["500", "1000", "2500", "5000"].map((amt) => (
                   <button
                     key={amt}
                     type="button"
                     className={`amount-pill-btn ${contributeAmount === amt ? "active" : ""}`}
-                    onClick={() => setContributeAmount(amt)}
+                    onClick={() => {
+                      setContributeAmount(amt);
+                      setContribFieldErrors({});
+                      setContribError("");
+                    }}
                   >
                     +₹{amt}
                   </button>
@@ -336,11 +400,17 @@ export default function SavingsRewardsPage() {
                   type="number"
                   min="1"
                   value={contributeAmount}
-                  onChange={(e) => setContributeAmount(e.target.value)}
-                  className="form-input"
+                  onChange={(e) => {
+                    setContributeAmount(e.target.value);
+                    setContribFieldErrors({});
+                    setContribError("");
+                  }}
+                  className={`form-input ${contribFieldErrors.amount ? "has-error" : ""}`}
+                  aria-invalid={Boolean(contribFieldErrors.amount)}
                   style={{ fontSize: "18px", fontWeight: "800" }}
                   required
                 />
+                <FieldError message={contribFieldErrors.amount} />
               </div>
               <button className="btn-primary" type="submit">
                 Transfer ₹{Number(contributeAmount || 0).toLocaleString("en-IN")}

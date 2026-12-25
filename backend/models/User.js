@@ -67,4 +67,8 @@ const userSchema = new mongoose.Schema(
   }
 );
 
+userSchema.index({ phone: 1 }, { unique: true });
+userSchema.index({ role: 1, createdAt: -1 });
+userSchema.index({ name: 1 });
+
 module.exports = mongoose.model("User", userSchema);

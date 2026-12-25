@@ -26,8 +26,11 @@ import MobileFrame from "../components/MobileFrame";
 import Header from "../components/Header";
 import ReceiveQRModal from "../components/ReceiveQRModal";
 import { SkeletonCard } from "../components/SkeletonLoader";
+import FormErrorBanner from "../components/FormErrorBanner";
+import FieldError from "../components/FieldError";
 import { useToast } from "../context/ToastContext";
 import { useTheme } from "../context/ThemeContext";
+import { extractFormErrors } from "../utils/extractFormErrors";
 import API from "../services/api";
 
 export default function Profile() {
@@ -45,6 +48,8 @@ export default function Profile() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [editName, setEditName] = useState("");
   const [editPhone, setEditPhone] = useState("");
+  const [editError, setEditError] = useState("");
+  const [editFieldErrors, setEditFieldErrors] = useState({});
 
   const loadProfile = async () => {
     try {
@@ -94,20 +99,43 @@ export default function Profile() {
 
   const handleSaveProfileEdit = async (e) => {
     e.preventDefault();
+    setEditError("");
+    setEditFieldErrors({});
+    const localErrors = {};
+    if (!editName.trim() || editName.trim().length < 2) {
+      localErrors.name = "Full name must be at least 2 characters.";
+    }
+    const cleanPhone = editPhone.replace(/\D/g, "");
+    if (cleanPhone.length !== 10) {
+      localErrors.phone = "Enter a valid 10-digit mobile number.";
+    }
+    if (Object.keys(localErrors).length > 0) {
+      const firstMsg = Object.values(localErrors)[0];
+      setEditFieldErrors(localErrors);
+      setEditError(firstMsg);
+      toast.error(firstMsg);
+      return;
+    }
+
     setSavingEdit(true);
     try {
       const res = await API.put("/profile", {
         name: editName.trim(),
-        phone: editPhone.trim(),
+        phone: cleanPhone,
       });
       if (res.data?.success) {
         setProfile(res.data.user);
         localStorage.setItem("palmPayUser", JSON.stringify(res.data.user));
         toast.success("Profile information updated!");
         setShowEditModal(false);
+        setEditError("");
+        setEditFieldErrors({});
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to update profile");
+      const parsed = extractFormErrors(err, "Failed to update profile");
+      setEditError(parsed.message);
+      setEditFieldErrors(parsed.fieldErrors);
+      toast.error(parsed.message);
     } finally {
       setSavingEdit(false);
     }
@@ -512,16 +540,23 @@ export default function Profile() {
         <div className="modal-backdrop" onClick={() => setShowEditModal(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <h3 style={{ fontSize: "18px", fontWeight: "800", marginBottom: "14px" }}>Edit Profile</h3>
-            <form onSubmit={handleSaveProfileEdit}>
+            <form onSubmit={handleSaveProfileEdit} noValidate>
+              <FormErrorBanner message={editError} fieldErrors={editFieldErrors} title="Could not update profile" />
               <div style={{ marginBottom: "12px", textAlign: "left" }}>
                 <label className="input-label">Full Name</label>
                 <input
                   type="text"
                   value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  className="form-input"
+                  onChange={(e) => {
+                    setEditName(e.target.value);
+                    setEditFieldErrors((prev) => ({ ...prev, name: "" }));
+                    if (editError) setEditError("");
+                  }}
+                  className={`form-input ${editFieldErrors.name ? "has-error" : ""}`}
+                  aria-invalid={Boolean(editFieldErrors.name)}
                   required
                 />
+                <FieldError message={editFieldErrors.name} />
               </div>
 
               <div style={{ marginBottom: "16px", textAlign: "left" }}>
@@ -530,10 +565,16 @@ export default function Profile() {
                   type="tel"
                   maxLength="10"
                   value={editPhone}
-                  onChange={(e) => setEditPhone(e.target.value)}
-                  className="form-input"
+                  onChange={(e) => {
+                    setEditPhone(e.target.value.replace(/\D/g, ""));
+                    setEditFieldErrors((prev) => ({ ...prev, phone: "" }));
+                    if (editError) setEditError("");
+                  }}
+                  className={`form-input ${editFieldErrors.phone ? "has-error" : ""}`}
+                  aria-invalid={Boolean(editFieldErrors.phone)}
                   required
                 />
+                <FieldError message={editFieldErrors.phone} />
               </div>
 
               <button className="btn-primary" type="submit" disabled={savingEdit} style={{ width: "100%", marginBottom: "10px" }}>

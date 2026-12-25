@@ -14,4 +14,7 @@ const autoPayMandateSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+autoPayMandateSchema.index({ userId: 1, createdAt: -1 });
+autoPayMandateSchema.index({ status: 1, nextPaymentDate: 1 });
+
 module.exports = mongoose.model("AutoPayMandate", autoPayMandateSchema);

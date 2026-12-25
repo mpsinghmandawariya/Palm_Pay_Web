@@ -12,4 +12,6 @@ const rewardSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+rewardSchema.index({ userId: 1, isRevealed: 1, createdAt: -1 });
+
 module.exports = mongoose.model("Reward", rewardSchema);

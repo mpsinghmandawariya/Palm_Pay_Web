@@ -96,4 +96,9 @@ const transactionSchema = new mongoose.Schema(
   }
 );
 
+transactionSchema.index({ payerId: 1, type: 1, createdAt: -1 });
+transactionSchema.index({ recipientUserId: 1, type: 1, createdAt: -1 });
+transactionSchema.index({ merchantId: 1, status: 1, createdAt: -1 });
+transactionSchema.index({ status: 1, createdAt: -1 });
+
 module.exports = mongoose.model("Transaction", transactionSchema);

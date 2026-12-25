@@ -1,5 +1,7 @@
 require("dotenv").config();
 const mongoose = require("mongoose");
+const request = require("supertest");
+const { app } = require("../server");
 const User = require("../models/User");
 const Transaction = require("../models/Transaction");
 const Merchant = require("../models/Merchant");
@@ -147,5 +149,45 @@ describe("Backend Bugfix & Feature Verification Tests", () => {
       { payerId: sender._id, recipientName: "Welcome Cashback", amount: 100, type: "CASHBACK" },
     ]);
     expect(created.length).toBe(3);
+  });
+
+  test("Security filter blocks SQL injection, NoSQL operator injection, and prototype keys while allowing names like O'Brien", async () => {
+    const sqlRes = await request(app)
+      .post("/api/auth/login")
+      .send({ identifier: "' OR 1=1--", password: "SecretPassword123!" });
+    expect(sqlRes.status).toBe(400);
+    expect(sqlRes.body.code).toBe("INJECTION_BLOCKED");
+
+    const unionRes = await request(app)
+      .get("/api/bills?search=" + encodeURIComponent("test UNION SELECT password FROM users"));
+    expect(unionRes.status).toBe(400);
+    expect(unionRes.body.code).toBe("INJECTION_BLOCKED");
+
+    const nosqlRes = await request(app)
+      .post("/api/auth/login")
+      .send({ identifier: { $ne: "" }, password: "SecretPassword123!" });
+    expect(nosqlRes.status).toBe(400);
+    expect(nosqlRes.body.code).toBe("INJECTION_BLOCKED");
+
+    const protoRes = await request(app)
+      .post("/api/auth/login")
+      .set("Content-Type", "application/json")
+      .send('{"identifier":"user@palmpay.internal","password":"Secret123!","__proto__":{"isAdmin":true}}');
+    expect(protoRes.status).toBe(400);
+    expect(protoRes.body.code).toBe("INJECTION_BLOCKED");
+
+    // Legitimate apostrophe name + symbol password should pass sanitizer and hit normal controller/validation
+    const obrienEmail = `obrien_${Date.now()}@palmpay.internal`;
+    const validRes = await request(app)
+      .post("/api/auth/register")
+      .send({
+        name: "Liam O'Brien",
+        email: obrienEmail,
+        phone: `99${String(Date.now()).slice(-8)}`,
+        password: "Strong#Pass--2026!",
+        pin: "4826",
+      });
+    expect(validRes.status).not.toBe(400);
+    await User.deleteOne({ email: obrienEmail });
   });
 });

@@ -36,4 +36,8 @@ const paymentRequestSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+paymentRequestSchema.index({ payerId: 1, status: 1, createdAt: -1 });
+paymentRequestSchema.index({ requesterId: 1, createdAt: -1 });
+paymentRequestSchema.index({ payerPhone: 1, status: 1 });
+
 module.exports = mongoose.model("PaymentRequest", paymentRequestSchema);

@@ -1,33 +1,41 @@
+import { Suspense, lazy } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
 import { ToastProvider } from "./context/ToastContext.jsx";
-import Login from "./pages/Login.jsx";
-import Register from "./pages/Register.jsx";
-import PalmRegister from "./pages/PalmRegister.jsx";
-import Dashboard from "./pages/Dashboard.jsx";
-import PayAmount from "./pages/PayAmount.jsx";
-import PayScan from "./pages/PayScan.jsx";
-import Transactions from "./pages/Transactions.jsx";
-import Profile from "./pages/Profile.jsx";
-import PrivacyPolicy from "./pages/PrivacyPolicy.jsx";
-import TermsOfService from "./pages/TermsOfService.jsx";
-import SecurityPage from "./pages/SecurityPage.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
+import Login from "./pages/Login.jsx";
 
-// Phase 1 additional customer pages
-import BillsPage from "./pages/BillsPage.jsx";
-import AutoPayPage from "./pages/AutoPayPage.jsx";
-import SavingsRewardsPage from "./pages/SavingsRewardsPage.jsx";
-import MerchantPage from "./pages/MerchantPage.jsx";
-import AdminPage from "./pages/AdminPage.jsx";
-import ReceiveMoney from "./pages/ReceiveMoney.jsx";
-import RequestsPage from "./pages/RequestsPage.jsx";
+// Route-level code splitting: load heavy feature pages, charts, QR & webcam bundles on demand
+const Register = lazy(() => import("./pages/Register.jsx"));
+const PalmRegister = lazy(() => import("./pages/PalmRegister.jsx"));
+const Dashboard = lazy(() => import("./pages/Dashboard.jsx"));
+const PayAmount = lazy(() => import("./pages/PayAmount.jsx"));
+const PayScan = lazy(() => import("./pages/PayScan.jsx"));
+const Transactions = lazy(() => import("./pages/Transactions.jsx"));
+const Profile = lazy(() => import("./pages/Profile.jsx"));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy.jsx"));
+const TermsOfService = lazy(() => import("./pages/TermsOfService.jsx"));
+const SecurityPage = lazy(() => import("./pages/SecurityPage.jsx"));
+const BillsPage = lazy(() => import("./pages/BillsPage.jsx"));
+const AutoPayPage = lazy(() => import("./pages/AutoPayPage.jsx"));
+const SavingsRewardsPage = lazy(() => import("./pages/SavingsRewardsPage.jsx"));
+const MerchantPage = lazy(() => import("./pages/MerchantPage.jsx"));
+const AdminPage = lazy(() => import("./pages/AdminPage.jsx"));
+const ReceiveMoney = lazy(() => import("./pages/ReceiveMoney.jsx"));
+const RequestsPage = lazy(() => import("./pages/RequestsPage.jsx"));
+const POSHome = lazy(() => import("./pages/POSHome.jsx"));
+const POSScan = lazy(() => import("./pages/POSScan.jsx"));
+const POSReceipt = lazy(() => import("./pages/POSReceipt.jsx"));
 
-// Phase 2 Merchant POS Pages
-import POSHome from "./pages/POSHome.jsx";
-import POSScan from "./pages/POSScan.jsx";
-import POSReceipt from "./pages/POSReceipt.jsx";
+function RouteLoader() {
+  return (
+    <div className="route-loader-shell" role="status" aria-live="polite">
+      <div className="route-loader-spinner" aria-hidden="true" />
+      <span>Loading Palm Pay module...</span>
+    </div>
+  );
+}
 
 export default function App() {
   return (
@@ -35,6 +43,7 @@ export default function App() {
       <ToastProvider>
         <BrowserRouter>
           <ErrorBoundary>
+          <Suspense fallback={<RouteLoader />}>
           <Routes>
             {/* PUBLIC AUTH ROUTES */}
             <Route path="/" element={<Login />} />
@@ -194,6 +203,7 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
           </ErrorBoundary>
         </BrowserRouter>
       </ToastProvider>

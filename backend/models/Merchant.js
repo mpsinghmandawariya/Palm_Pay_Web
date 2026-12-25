@@ -44,4 +44,6 @@ const merchantSchema = new mongoose.Schema(
   }
 );
 
+merchantSchema.index({ merchantQrCode: 1 });
+
 module.exports = mongoose.model("Merchant", merchantSchema);

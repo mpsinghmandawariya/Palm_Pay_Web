@@ -3,8 +3,11 @@ import { useNavigate } from "react-router-dom";
 import { Fingerprint, Lock, Mail, ShieldCheck, Moon, Sun, Eye, EyeOff, Sparkles, Zap, Users, Receipt } from "lucide-react";
 import MobileFrame from "../components/MobileFrame";
 import { OnboardingIllustration } from "../components/Illustrations";
+import FormErrorBanner from "../components/FormErrorBanner";
+import FieldError from "../components/FieldError";
 import { useTheme } from "../context/ThemeContext";
 import { useToast } from "../context/ToastContext";
+import { extractFormErrors } from "../utils/extractFormErrors";
 import API from "../services/api";
 
 export default function Login() {
@@ -19,17 +22,38 @@ export default function Login() {
     password: "",
   });
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setForm({ ...form, [name]: value });
+    setFieldErrors((prev) => ({ ...prev, [name]: "" }));
+    if (formError) setFormError("");
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setFormError("");
+    setFieldErrors({});
+
+    const cleanId = form.identifier.trim();
+    const localErrors = {};
+    if (!cleanId) {
+      localErrors.identifier = "Email address or 10-digit mobile number is required.";
+    }
+    if (!form.password) {
+      localErrors.password = "Account password is required.";
+    }
+    if (Object.keys(localErrors).length > 0) {
+      setFieldErrors(localErrors);
+      setFormError("Please enter both your email/mobile number and password.");
+      return;
+    }
+
     setLoading(true);
 
     try {
-      const cleanId = form.identifier.trim();
       const response = await API.post("/auth/login", {
         identifier: cleanId,
         email: cleanId,
@@ -43,7 +67,10 @@ export default function Login() {
       toast.success(`Welcome back, ${data.user.name.split(" ")[0]}!`);
       navigate("/dashboard");
     } catch (err) {
-      toast.error(err.response?.data?.message || "Invalid login credentials. Please try again.");
+      const parsed = extractFormErrors(err, "Invalid login credentials. Please try again.");
+      setFormError(parsed.message);
+      setFieldErrors(parsed.fieldErrors);
+      toast.error(parsed.message);
     } finally {
       setLoading(false);
     }
@@ -156,7 +183,8 @@ export default function Login() {
             </button>
           )}
 
-          <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+          <form onSubmit={handleSubmit} noValidate style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+            <FormErrorBanner message={formError} fieldErrors={fieldErrors} title="Unable to sign in" />
             <div>
               <label className="input-label">Email or Mobile Number</label>
               <div className="input-with-icon">
@@ -167,12 +195,14 @@ export default function Login() {
                   placeholder="user@example.com or 9876543210"
                   value={form.identifier}
                   onChange={handleChange}
-                  className="form-input"
+                  className={`form-input ${fieldErrors.identifier || fieldErrors.email ? "has-error" : ""}`}
+                  aria-invalid={Boolean(fieldErrors.identifier || fieldErrors.email)}
                   style={{ paddingLeft: "42px" }}
                   required
                   autoFocus
                 />
               </div>
+              <FieldError message={fieldErrors.identifier || fieldErrors.email} />
             </div>
 
             <div>
@@ -185,7 +215,8 @@ export default function Login() {
                   placeholder="••••••••"
                   value={form.password}
                   onChange={handleChange}
-                  className="form-input"
+                  className={`form-input ${fieldErrors.password ? "has-error" : ""}`}
+                  aria-invalid={Boolean(fieldErrors.password)}
                   style={{ paddingLeft: "42px", paddingRight: "42px" }}
                   required
                 />
@@ -198,6 +229,7 @@ export default function Login() {
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
+              <FieldError message={fieldErrors.password} />
             </div>
 
             <button className="btn-primary" type="submit" disabled={loading} style={{ marginTop: "4px" }}>

@@ -35,4 +35,7 @@ const verificationAttemptSchema = new mongoose.Schema(
   }
 );
 
+verificationAttemptSchema.index({ userId: 1, outcome: 1, createdAt: -1 });
+verificationAttemptSchema.index({ context: 1, createdAt: -1 });
+
 module.exports = mongoose.model("VerificationAttempt", verificationAttemptSchema);

@@ -30,7 +30,8 @@ router.post(
   "/login",
   loginLimiter,
   (req, res, next) => {
-    const rawId = (req.body.identifier || req.body.email || req.body.phone || req.body.mobile || "").trim();
+    const rawCandidate = req.body.identifier ?? req.body.email ?? req.body.phone ?? req.body.mobile ?? "";
+    const rawId = typeof rawCandidate === "string" ? rawCandidate.trim() : "";
     req.body.identifier = rawId;
     if (rawId.includes("@")) {
       req.body.email = rawId.toLowerCase();

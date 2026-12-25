@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { Repeat, Plus, PauseCircle, PlayCircle, Trash2, Zap } from "lucide-react";
 import MobileFrame from "../components/MobileFrame";
 import Header from "../components/Header";
+import FormErrorBanner from "../components/FormErrorBanner";
+import FieldError from "../components/FieldError";
 import { useToast } from "../context/ToastContext";
+import { extractFormErrors } from "../utils/extractFormErrors";
 import API from "../services/api";
 
 export default function AutoPayPage() {
@@ -14,6 +17,8 @@ export default function AutoPayPage() {
   const [amount, setAmount] = useState("");
   const [billerName, setBillerName] = useState("");
   const [frequency, setFrequency] = useState("MONTHLY");
+  const [createError, setCreateError] = useState("");
+  const [createFieldErrors, setCreateFieldErrors] = useState({});
 
   const loadMandates = async () => {
     try {
@@ -31,11 +36,32 @@ export default function AutoPayPage() {
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    setCreateError("");
+    setCreateFieldErrors({});
+    const localErrors = {};
+    if (!title.trim() || title.trim().length < 2) {
+      localErrors.title = "Mandate title is required (min 2 chars).";
+    }
+    if (!billerName.trim()) {
+      localErrors.billerName = "Biller name is required.";
+    }
+    const numAmt = Number(amount);
+    if (!numAmt || numAmt <= 0) {
+      localErrors.amount = "Debit amount must be greater than ₹0.";
+    }
+    if (Object.keys(localErrors).length > 0) {
+      const firstMsg = Object.values(localErrors)[0];
+      setCreateFieldErrors(localErrors);
+      setCreateError(firstMsg);
+      toast.error(firstMsg);
+      return;
+    }
+
     try {
       await API.post("/auto-pay", {
-        title,
-        amount: Number(amount),
-        billerName,
+        title: title.trim(),
+        amount: numAmt,
+        billerName: billerName.trim(),
         frequency,
       });
       toast.success("✓ AutoPay mandate created!");
@@ -43,9 +69,14 @@ export default function AutoPayPage() {
       setTitle("");
       setAmount("");
       setBillerName("");
+      setCreateError("");
+      setCreateFieldErrors({});
       loadMandates();
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to create mandate");
+      const parsed = extractFormErrors(err, "Failed to create mandate");
+      setCreateError(parsed.message);
+      setCreateFieldErrors(parsed.fieldErrors);
+      toast.error(parsed.message);
     }
   };
 
@@ -107,18 +138,25 @@ export default function AutoPayPage() {
       </div>
 
       {showCreate && (
-        <form onSubmit={handleCreate} className="enterprise-card-box" style={{ marginBottom: "14px", display: "flex", flexDirection: "column", gap: "10px" }}>
+        <form onSubmit={handleCreate} noValidate className="enterprise-card-box" style={{ marginBottom: "14px", display: "flex", flexDirection: "column", gap: "10px" }}>
           <h3 style={{ fontSize: "15px", fontWeight: "800" }}>Create AutoPay Mandate</h3>
+          <FormErrorBanner message={createError} fieldErrors={createFieldErrors} title="Mandate validation error" />
           <div>
             <label className="input-label">Mandate Title</label>
             <input
               type="text"
               placeholder="e.g. Monthly Fiber Broadband"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="form-input"
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setCreateFieldErrors((prev) => ({ ...prev, title: "" }));
+                if (createError) setCreateError("");
+              }}
+              className={`form-input ${createFieldErrors.title ? "has-error" : ""}`}
+              aria-invalid={Boolean(createFieldErrors.title)}
               required
             />
+            <FieldError message={createFieldErrors.title} />
           </div>
 
           <div>
@@ -127,10 +165,16 @@ export default function AutoPayPage() {
               type="text"
               placeholder="e.g. ACT Fibernet"
               value={billerName}
-              onChange={(e) => setBillerName(e.target.value)}
-              className="form-input"
+              onChange={(e) => {
+                setBillerName(e.target.value);
+                setCreateFieldErrors((prev) => ({ ...prev, billerName: "" }));
+                if (createError) setCreateError("");
+              }}
+              className={`form-input ${createFieldErrors.billerName ? "has-error" : ""}`}
+              aria-invalid={Boolean(createFieldErrors.billerName)}
               required
             />
+            <FieldError message={createFieldErrors.billerName} />
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
@@ -141,10 +185,16 @@ export default function AutoPayPage() {
                 min="1"
                 placeholder="899"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                className="form-input"
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  setCreateFieldErrors((prev) => ({ ...prev, amount: "" }));
+                  if (createError) setCreateError("");
+                }}
+                className={`form-input ${createFieldErrors.amount ? "has-error" : ""}`}
+                aria-invalid={Boolean(createFieldErrors.amount)}
                 required
               />
+              <FieldError message={createFieldErrors.amount} />
             </div>
             <div>
               <label className="input-label">Frequency</label>

@@ -16,7 +16,10 @@ import {
 } from "lucide-react";
 import AdminLayout from "../components/AdminLayout";
 import { SkeletonTable } from "../components/SkeletonLoader";
+import FormErrorBanner from "../components/FormErrorBanner";
+import FieldError from "../components/FieldError";
 import { useToast } from "../context/ToastContext";
+import { extractFormErrors } from "../utils/extractFormErrors";
 import API from "../services/api";
 
 export default function MerchantPage() {
@@ -31,6 +34,8 @@ export default function MerchantPage() {
   const [storeName, setStoreName] = useState("My Palm Pay Store");
   const [storeCategory, setStoreCategory] = useState("Retail & Commerce");
   const [activating, setActivating] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const fetchMerchantData = async () => {
     try {
@@ -63,11 +68,26 @@ export default function MerchantPage() {
 
   const handleActivate = async (e) => {
     e.preventDefault();
+    setFormError("");
+    setFieldErrors({});
+    const localErrors = {};
+    if (!storeName.trim() || storeName.trim().length < 2) {
+      localErrors.businessName = "Store name must be at least 2 characters.";
+    }
+    if (!storeCategory.trim()) {
+      localErrors.category = "Business category is required.";
+    }
+    if (Object.keys(localErrors).length > 0) {
+      setFieldErrors(localErrors);
+      setFormError("Please fix the highlighted store details below.");
+      return;
+    }
+
     setActivating(true);
     try {
       const res = await API.post("/merchant/activate", {
-        businessName: storeName,
-        category: storeCategory,
+        businessName: storeName.trim(),
+        category: storeCategory.trim(),
       });
       if (res.data?.success) {
         try {
@@ -79,7 +99,10 @@ export default function MerchantPage() {
         fetchMerchantData();
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to activate merchant store");
+      const parsed = extractFormErrors(err, "Failed to activate merchant store");
+      setFormError(parsed.message);
+      setFieldErrors(parsed.fieldErrors);
+      toast.error(parsed.message);
     } finally {
       setActivating(false);
     }
@@ -138,26 +161,39 @@ export default function MerchantPage() {
             </div>
           </div>
 
-          <form onSubmit={handleActivate} style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "14px" }}>
+          <form onSubmit={handleActivate} noValidate style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "14px" }}>
+            <FormErrorBanner message={formError} fieldErrors={fieldErrors} />
             <div>
               <label className="input-label">Business / Store Name</label>
               <input
                 type="text"
                 value={storeName}
-                onChange={(e) => setStoreName(e.target.value)}
-                className="form-input"
+                onChange={(e) => {
+                  setStoreName(e.target.value);
+                  setFieldErrors((prev) => ({ ...prev, businessName: "" }));
+                  setFormError("");
+                }}
+                className={`form-input ${fieldErrors.businessName ? "has-error" : ""}`}
+                aria-invalid={Boolean(fieldErrors.businessName)}
                 required
               />
+              <FieldError message={fieldErrors.businessName} />
             </div>
             <div>
               <label className="input-label">Business Category</label>
               <input
                 type="text"
                 value={storeCategory}
-                onChange={(e) => setStoreCategory(e.target.value)}
-                className="form-input"
+                onChange={(e) => {
+                  setStoreCategory(e.target.value);
+                  setFieldErrors((prev) => ({ ...prev, category: "" }));
+                  setFormError("");
+                }}
+                className={`form-input ${fieldErrors.category ? "has-error" : ""}`}
+                aria-invalid={Boolean(fieldErrors.category)}
                 required
               />
+              <FieldError message={fieldErrors.category} />
             </div>
             <button className="btn-primary" type="submit" disabled={activating}>
               {activating ? "Activating..." : "Activate Merchant Hub & POS"}

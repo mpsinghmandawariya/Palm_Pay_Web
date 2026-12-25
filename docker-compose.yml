@@ -9,6 +9,12 @@ services:
       - "27017:27017"
     volumes:
       - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')", "--quiet"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     networks:
       - palmpay-network
 
@@ -25,6 +31,12 @@ services:
       - ML_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000,http://localhost:8080,http://127.0.0.1:8080,http://localhost:5000,http://127.0.0.1:5000,http://localhost,http://127.0.0.1
     volumes:
       - keras_cache:/root/.keras/models
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - palmpay-network
 
@@ -40,13 +52,23 @@ services:
       - PORT=5000
       - NODE_ENV=production
       - MONGO_URI=mongodb://mongodb:27017/palm_pay
+      - MONGO_MAX_POOL_SIZE=50
+      - MONGO_MIN_POOL_SIZE=5
       - ML_SERVICE_URL=http://palm_ml:8000
       - JWT_SECRET=${JWT_SECRET} # Provide in .env or secrets manager
       - MATCH_THRESHOLD_VERIFY=0.65
       - MATCH_THRESHOLD_IDENTIFY=0.78
     depends_on:
-      - mongodb
-      - palm_ml
+      mongodb:
+        condition: service_healthy
+      palm_ml:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     networks:
       - palmpay-network
 
@@ -54,12 +76,21 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        VITE_CDN_BASE_URL: ${VITE_CDN_BASE_URL:-/}
     container_name: palmpay-frontend
     restart: always
     ports:
       - "3000:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     networks:
       - palmpay-network
 

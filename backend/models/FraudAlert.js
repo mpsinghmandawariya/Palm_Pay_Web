@@ -12,4 +12,7 @@ const fraudAlertSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+fraudAlertSchema.index({ userId: 1, riskLevel: 1, createdAt: -1 });
+fraudAlertSchema.index({ createdAt: -1 });
+
 module.exports = mongoose.model("FraudAlert", fraudAlertSchema);

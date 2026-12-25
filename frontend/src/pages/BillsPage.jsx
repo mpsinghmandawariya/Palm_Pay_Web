@@ -26,7 +26,10 @@ import MobileFrame from "../components/MobileFrame";
 import Header from "../components/Header";
 import PinDigitInput from "../components/PinDigitInput";
 import { SkeletonCard } from "../components/SkeletonLoader";
+import FormErrorBanner from "../components/FormErrorBanner";
+import FieldError from "../components/FieldError";
 import { useToast } from "../context/ToastContext";
+import { extractFormErrors } from "../utils/extractFormErrors";
 import API from "../services/api";
 
 const RECHARGE_PLANS = [
@@ -58,6 +61,13 @@ export default function BillsPage() {
   const [recentBills, setRecentBills] = useState([]);
   const [walletBalance, setWalletBalance] = useState(null);
   const [paidReceipt, setPaidReceipt] = useState(null);
+  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
+
+  useEffect(() => {
+    setFormError("");
+    setFieldErrors({});
+  }, [selectedBiller]);
 
   useEffect(() => {
     const cat = searchParams.get("category");
@@ -127,7 +137,14 @@ export default function BillsPage() {
   };
 
   const handleFetchBill = async () => {
-    if (!selectedBiller || !consumerNo.trim()) return;
+    setFormError("");
+    setFieldErrors({});
+    if (!selectedBiller || !consumerNo.trim()) {
+      const msg = "Enter a consumer or account number before fetching your bill.";
+      setFieldErrors({ consumerNumber: msg });
+      setFormError(msg);
+      return;
+    }
     setBillLookupLoading(true);
     try {
       const res = await API.get(
@@ -139,7 +156,10 @@ export default function BillsPage() {
         toast.success(`Fetched bill #${res.data.bill.billNumber}`);
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Could not fetch bill details");
+      const parsed = extractFormErrors(err, "Could not fetch bill details");
+      setFormError(parsed.message);
+      setFieldErrors(parsed.fieldErrors);
+      toast.error(parsed.message);
     } finally {
       setBillLookupLoading(false);
     }
@@ -147,17 +167,28 @@ export default function BillsPage() {
 
   const handlePayBill = async (e) => {
     e.preventDefault();
+    setFormError("");
+    setFieldErrors({});
     const numAmount = Number(amount);
-    if (!numAmount || numAmount <= 0) {
-      toast.error("Please enter a valid payment amount");
-      return;
+    const localErrors = {};
+
+    if (!consumerNo.trim()) {
+      localErrors.consumerNumber = "Enter a valid consumer / mobile number.";
     }
-    if (walletBalance !== null && numAmount > walletBalance) {
-      toast.error(`Insufficient wallet balance (Available: ₹${walletBalance.toLocaleString("en-IN")})`);
-      return;
+    if (!numAmount || numAmount <= 0) {
+      localErrors.amount = "Enter a valid payment amount greater than ₹0.";
+    } else if (walletBalance !== null && numAmount > walletBalance) {
+      localErrors.amount = `Insufficient wallet balance (Available: ₹${walletBalance.toLocaleString("en-IN")}).`;
     }
     if (pin.length > 0 && pin.length !== 4) {
-      toast.error("Enter all 4 PIN digits or leave PIN blank");
+      localErrors.pin = "Enter all 4 PIN digits or leave PIN blank.";
+    }
+
+    if (Object.keys(localErrors).length > 0) {
+      const firstMsg = Object.values(localErrors)[0];
+      setFieldErrors(localErrors);
+      setFormError(firstMsg);
+      toast.error(firstMsg);
       return;
     }
 
@@ -195,7 +226,10 @@ export default function BillsPage() {
         loadInitialData();
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Bill payment failed.");
+      const parsed = extractFormErrors(err, "Bill payment failed.");
+      setFormError(parsed.message);
+      setFieldErrors(parsed.fieldErrors);
+      toast.error(parsed.message);
     } finally {
       setLoading(false);
     }
@@ -450,7 +484,8 @@ export default function BillsPage() {
               </button>
             </div>
 
-            <form onSubmit={handlePayBill} style={{ display: "flex", flexDirection: "column", gap: "15px" }}>
+            <form onSubmit={handlePayBill} noValidate style={{ display: "flex", flexDirection: "column", gap: "15px" }}>
+              <FormErrorBanner message={formError} fieldErrors={fieldErrors} title="Bill checkout error" />
               <div>
                 <label className="input-label">
                   {selectedBiller.category === "Mobile" ? "Mobile Number" : "Consumer / Account Number"}
@@ -462,8 +497,11 @@ export default function BillsPage() {
                     onChange={(e) => {
                       setConsumerNo(e.target.value);
                       setFetchedBill(null);
+                      setFieldErrors((prev) => ({ ...prev, consumerNumber: "" }));
+                      if (formError) setFormError("");
                     }}
-                    className="form-input"
+                    className={`form-input ${fieldErrors.consumerNumber ? "has-error" : ""}`}
+                    aria-invalid={Boolean(fieldErrors.consumerNumber)}
                     required
                   />
                   {selectedBiller.category !== "Mobile" && (
@@ -478,6 +516,7 @@ export default function BillsPage() {
                     </button>
                   )}
                 </div>
+                <FieldError message={fieldErrors.consumerNumber} />
               </div>
 
               {fetchedBill && (
@@ -507,23 +546,32 @@ export default function BillsPage() {
                   min="1"
                   step="any"
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  className="form-input"
+                  onChange={(e) => {
+                    setAmount(e.target.value);
+                    setFieldErrors((prev) => ({ ...prev, amount: "" }));
+                    if (formError) setFormError("");
+                  }}
+                  className={`form-input ${fieldErrors.amount || isInsufficient ? "has-error" : ""}`}
+                  aria-invalid={Boolean(fieldErrors.amount || isInsufficient)}
                   style={{ fontSize: "22px", fontWeight: "800" }}
                   required
                 />
-                {isInsufficient && (
-                  <div className="toast-inline-error" style={{ marginTop: "8px", marginBottom: 0 }}>
-                    Amount exceeds your available wallet balance.
-                  </div>
-                )}
+                <FieldError message={fieldErrors.amount || (isInsufficient ? "Amount exceeds your available wallet balance." : "")} />
               </div>
 
-              <div style={{ background: "var(--bg-subtle)", padding: "14px", borderRadius: "var(--border-radius-md)", border: "1px solid var(--border-light)" }}>
+              <div style={{ background: "var(--bg-subtle)", padding: "14px", borderRadius: "var(--border-radius-md)", border: `1px solid ${fieldErrors.pin ? "var(--color-danger)" : "var(--border-light)"}` }}>
                 <label className="input-label" style={{ textAlign: "center", marginBottom: "10px" }}>
                   4-Digit Security PIN (Optional)
                 </label>
-                <PinDigitInput value={pin} onChange={setPin} />
+                <PinDigitInput
+                  value={pin}
+                  onChange={(val) => {
+                    setPin(val);
+                    setFieldErrors((prev) => ({ ...prev, pin: "" }));
+                    if (formError) setFormError("");
+                  }}
+                />
+                {fieldErrors.pin && <div style={{ textAlign: "center", marginTop: "6px" }}><FieldError message={fieldErrors.pin} /></div>}
               </div>
 
               <button className="btn-primary" type="submit" disabled={loading || isInsufficient}>

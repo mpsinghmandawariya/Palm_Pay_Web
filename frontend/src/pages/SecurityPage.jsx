@@ -14,7 +14,10 @@ import {
 import MobileFrame from "../components/MobileFrame";
 import Header from "../components/Header";
 import { SkeletonCard } from "../components/SkeletonLoader";
+import FormErrorBanner from "../components/FormErrorBanner";
+import FieldError from "../components/FieldError";
 import { useToast } from "../context/ToastContext";
+import { extractFormErrors } from "../utils/extractFormErrors";
 import API from "../services/api";
 
 export default function SecurityPage() {
@@ -37,6 +40,10 @@ export default function SecurityPage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [passSaving, setPassSaving] = useState(false);
+  const [pinError, setPinError] = useState("");
+  const [pinFieldErrors, setPinFieldErrors] = useState({});
+  const [passError, setPassError] = useState("");
+  const [passFieldErrors, setPassFieldErrors] = useState({});
 
   const loadSecurityData = async () => {
     try {
@@ -78,6 +85,23 @@ export default function SecurityPage() {
 
   const handlePinChange = async (e) => {
     e.preventDefault();
+    setPinError("");
+    setPinFieldErrors({});
+    const localErrors = {};
+    if (!/^\d{4}$/.test(currentPin)) {
+      localErrors.currentPin = "Enter your current 4-digit numeric PIN.";
+    }
+    if (!/^\d{4}$/.test(newPin)) {
+      localErrors.newPin = "New security PIN must be exactly 4 digits.";
+    }
+    if (Object.keys(localErrors).length > 0) {
+      const firstMsg = Object.values(localErrors)[0];
+      setPinFieldErrors(localErrors);
+      setPinError(firstMsg);
+      toast.error(firstMsg);
+      return;
+    }
+
     setPinSaving(true);
     try {
       const res = await API.put("/profile/pin", { currentPin, newPin });
@@ -86,10 +110,15 @@ export default function SecurityPage() {
         setShowPinModal(false);
         setCurrentPin("");
         setNewPin("");
+        setPinError("");
+        setPinFieldErrors({});
         loadSecurityData();
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to update PIN");
+      const parsed = extractFormErrors(err, "Failed to update PIN");
+      setPinError(parsed.message);
+      setPinFieldErrors(parsed.fieldErrors);
+      toast.error(parsed.message);
     } finally {
       setPinSaving(false);
     }
@@ -97,6 +126,23 @@ export default function SecurityPage() {
 
   const handlePasswordChange = async (e) => {
     e.preventDefault();
+    setPassError("");
+    setPassFieldErrors({});
+    const localErrors = {};
+    if (!currentPassword) {
+      localErrors.currentPassword = "Enter your current password.";
+    }
+    if (!newPassword || newPassword.length < 6) {
+      localErrors.newPassword = "New password must be at least 6 characters.";
+    }
+    if (Object.keys(localErrors).length > 0) {
+      const firstMsg = Object.values(localErrors)[0];
+      setPassFieldErrors(localErrors);
+      setPassError(firstMsg);
+      toast.error(firstMsg);
+      return;
+    }
+
     setPassSaving(true);
     try {
       const res = await API.put("/profile/password", { currentPassword, newPassword });
@@ -105,10 +151,15 @@ export default function SecurityPage() {
         setShowPassModal(false);
         setCurrentPassword("");
         setNewPassword("");
+        setPassError("");
+        setPassFieldErrors({});
         loadSecurityData();
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to update password");
+      const parsed = extractFormErrors(err, "Failed to update password");
+      setPassError(parsed.message);
+      setPassFieldErrors(parsed.fieldErrors);
+      toast.error(parsed.message);
     } finally {
       setPassSaving(false);
     }
@@ -285,18 +336,25 @@ export default function SecurityPage() {
         <div className="modal-backdrop" onClick={() => setShowPinModal(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" style={{ textAlign: "left" }}>
             <h3 style={{ fontSize: "17px", fontWeight: "800", marginBottom: "12px" }}>Change 4-Digit Security PIN</h3>
-            <form onSubmit={handlePinChange} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            <form onSubmit={handlePinChange} noValidate style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              <FormErrorBanner message={pinError} fieldErrors={pinFieldErrors} title="PIN update failed" />
               <div>
                 <label className="input-label">Current 4-Digit PIN</label>
                 <input
                   type="password"
                   maxLength="4"
                   value={currentPin}
-                  onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, ""))}
-                  className="form-input"
+                  onChange={(e) => {
+                    setCurrentPin(e.target.value.replace(/\D/g, ""));
+                    setPinFieldErrors((prev) => ({ ...prev, currentPin: "" }));
+                    if (pinError) setPinError("");
+                  }}
+                  className={`form-input ${pinFieldErrors.currentPin ? "has-error" : ""}`}
+                  aria-invalid={Boolean(pinFieldErrors.currentPin)}
                   style={{ letterSpacing: "8px", fontWeight: "700" }}
                   required
                 />
+                <FieldError message={pinFieldErrors.currentPin} />
               </div>
               <div>
                 <label className="input-label">New 4-Digit PIN</label>
@@ -304,11 +362,17 @@ export default function SecurityPage() {
                   type="password"
                   maxLength="4"
                   value={newPin}
-                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))}
-                  className="form-input"
+                  onChange={(e) => {
+                    setNewPin(e.target.value.replace(/\D/g, ""));
+                    setPinFieldErrors((prev) => ({ ...prev, newPin: "" }));
+                    if (pinError) setPinError("");
+                  }}
+                  className={`form-input ${pinFieldErrors.newPin ? "has-error" : ""}`}
+                  aria-invalid={Boolean(pinFieldErrors.newPin)}
                   style={{ letterSpacing: "8px", fontWeight: "700" }}
                   required
                 />
+                <FieldError message={pinFieldErrors.newPin} />
               </div>
               <button className="btn-primary" type="submit" disabled={pinSaving}>
                 {pinSaving ? "Updating..." : "Update Security PIN"}
@@ -324,16 +388,23 @@ export default function SecurityPage() {
         <div className="modal-backdrop" onClick={() => setShowPassModal(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" style={{ textAlign: "left" }}>
             <h3 style={{ fontSize: "17px", fontWeight: "800", marginBottom: "12px" }}>Change Account Password</h3>
-            <form onSubmit={handlePasswordChange} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            <form onSubmit={handlePasswordChange} noValidate style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              <FormErrorBanner message={passError} fieldErrors={passFieldErrors} title="Password update failed" />
               <div>
                 <label className="input-label">Current Password</label>
                 <input
                   type="password"
                   value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="form-input"
+                  onChange={(e) => {
+                    setCurrentPassword(e.target.value);
+                    setPassFieldErrors((prev) => ({ ...prev, currentPassword: "" }));
+                    if (passError) setPassError("");
+                  }}
+                  className={`form-input ${passFieldErrors.currentPassword ? "has-error" : ""}`}
+                  aria-invalid={Boolean(passFieldErrors.currentPassword)}
                   required
                 />
+                <FieldError message={passFieldErrors.currentPassword} />
               </div>
               <div>
                 <label className="input-label">New Password (Min 6 chars)</label>
@@ -341,10 +412,16 @@ export default function SecurityPage() {
                   type="password"
                   minLength="6"
                   value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="form-input"
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    setPassFieldErrors((prev) => ({ ...prev, newPassword: "" }));
+                    if (passError) setPassError("");
+                  }}
+                  className={`form-input ${passFieldErrors.newPassword ? "has-error" : ""}`}
+                  aria-invalid={Boolean(passFieldErrors.newPassword)}
                   required
                 />
+                <FieldError message={passFieldErrors.newPassword} />
               </div>
               <button className="btn-primary" type="submit" disabled={passSaving}>
                 {passSaving ? "Updating..." : "Update Password"}
